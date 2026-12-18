@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Praxis policy-state guardrail demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* EB Garamond lacks subscript digits and letters: draw just those from a system serif. */
+@font-face{font-family:"SubFix";src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Georgia");unicode-range:U+1D62-1D6A,U+2080-209C}
+/* EB Garamond has a small x-height: scale running text up so small UI text stays readable. */
+body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
+h1,h2{font-size-adjust:none}
+.tabs button{white-space:nowrap;font-size-adjust:.43}
+/* Layout idea: a narrow reading column on the left explains the current view; the rest is one stage that shows a guarded agent run step by step, the result charts, the benchmark or the animated pipeline. */
+:root{
+  color-scheme: light;
+  --bg:#eef0f4; --panel:#ffffff; --line:#d5d9e3; --text:#1a1c2b; --muted:#5c6078;
+  --acc:#b03a6e; --loc:#2f6fd6; --warm:#c9601c;
+  --ok:#0f8a6d; --wait:#b7791f; --bad:#d23b3b;
+  --field:#f4f5f8; --arrow:#8a8fa8; --dot:rgba(40,46,90,.10); --fade:238,240,244;
+  --garamond:"SubFix","EB Garamond",Garamond,"Times New Roman",serif;
+  --display:var(--garamond);
+  --body:var(--garamond);
+  --mono:var(--garamond);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#ee86b0; --loc:#7fb0f7; --warm:#f2a06a;
+  --ok:#5fd0b0; --wait:#f0c060; --bad:#ff7b72;
+  --field:#11131b; --arrow:#8f93ad; --dot:rgba(255,255,255,.055); --fade:15,16,23;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(300px,360px) 1fr;height:100%}
+
+/* ---------- side column ---------- */
+.side{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px 22px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.eyebrow{margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{margin:0;font-family:var(--display);font-weight:400;font-size:44px;line-height:1;text-wrap:balance}
+h1 em{color:var(--acc)}
+.lede{margin:12px 0 0;color:var(--muted);max-width:36ch}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pipebtn{width:100%;margin-top:-10px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
+.pipebtn:hover{color:var(--text);border-color:var(--acc)}
+.pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.about{margin:0;color:var(--muted);font-size:13.5px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;column-gap:8px;padding:8px;border-radius:8px;color:var(--muted);opacity:.6;transition:background .3s,color .3s,opacity .3s}
+.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:11px;padding-top:3px}
+.steps li strong{display:block;font-weight:600;font-size:14px;color:inherit}
+.steps li span{grid-column:2;font-size:12.5px;line-height:1.45;display:none}
+.steps li.done{opacity:.95}
+.steps li.done::before{content:"✓";color:var(--acc)}
+.steps li.active{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.steps li.active::before{color:var(--acc)}
+.steps li.active span{display:block;color:var(--muted)}
+.steps.open li{opacity:1;color:var(--text)}
+.steps.open li span{display:block;color:var(--muted)}
+.steps.click li{cursor:pointer}
+.steps.click li:hover{opacity:1;color:var(--text)}
+.controls{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:8px;padding:7px 13px;font-weight:500;font-size:13px;transition:background .2s}
+.btn:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.btn.ghost{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);background:var(--field)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.pulse{animation:pulse 1.4s ease-in-out infinite}
+
+/* ---------- stage ---------- */
+.stage{position:relative;overflow:hidden;min-height:0;
+  background:radial-gradient(60% 55% at 50% 48%,color-mix(in srgb,var(--acc) 9%,transparent),transparent 70%),
+             radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.5px) 0 0/26px 26px,var(--bg)}
+.hud{position:absolute;left:24px;top:20px;right:24px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;pointer-events:none;z-index:3}
+.hud h2{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1.1}
+.hud p{margin:0;font-family:var(--mono);font-size:12px;color:var(--acc);text-align:right;min-height:1.5em}
+.view{position:absolute;inset:0;display:none}
+.bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(var(--fade),.96) 60%,transparent);z-index:3}
+.cap{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chk{font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.chk input{accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--text)}
+
+/* 1. guarded run */
+body[data-view="run"] .v-run{display:grid}
+.v-run{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:74px 24px 84px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:0}
+.card h3{margin:0 0 8px;font-size:13.5px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 small{font:400 11px var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.policy{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;font-size:13.5px}
+.policy p{margin:0}
+.policy .k{font:500 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:2px}
+.policy q{quotes:none;font-family:var(--display);font-size:19px;line-height:1.25}
+.traj{overflow-y:auto;display:flex;flex-direction:column}
+.traj ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.traj li{display:grid;grid-template-columns:26px 1fr;gap:8px;padding:7px 8px;border-radius:7px;font-size:13px;color:var(--muted);opacity:.45;transition:opacity .3s,background .3s,color .3s;cursor:pointer}
+.traj li b{font:500 11px var(--mono);padding-top:2px}
+.traj li span{display:block;font-size:11.5px;font-family:var(--mono);margin-top:1px}
+.traj li.past{opacity:.8}
+.traj li.cur{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 12%,transparent);box-shadow:inset 2px 0 0 var(--acc)}
+.traj li.env b{color:var(--ok)}
+.right{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;min-height:0}
+.praxis{overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.auto{width:100%;height:auto;display:block}
+.auto text{font-family:var(--mono);font-size:12px;fill:var(--muted)}
+.auto .n rect{fill:var(--field);stroke:var(--line);stroke-width:1.5;transition:fill .4s,stroke .4s}
+.auto .n text{fill:var(--muted);font-weight:500;transition:fill .4s}
+.auto .n.cur rect{fill:color-mix(in srgb,var(--c) 22%,var(--panel));stroke:var(--c);filter:drop-shadow(0 0 7px var(--c))}
+.auto .n.cur text{fill:var(--text)}
+.auto .n.pro rect{stroke:var(--c);stroke-dasharray:5 4}
+.auto .n.pro text{fill:var(--c)}
+.auto .e{fill:none;stroke:var(--arrow);stroke-width:1.4;opacity:.6}
+.rowl{display:grid;grid-template-columns:82px 1fr;gap:8px;align-items:start;font-size:12.5px}
+.rowl > span:first-child{font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.pchip{display:inline-flex;gap:6px;align-items:center;padding:2px 8px;border-radius:6px;font:12px var(--mono);background:var(--field);box-shadow:inset 0 0 0 1px var(--line)}
+.pchip i{font-style:normal;font-weight:500;min-width:10px;text-align:center}
+.pchip.T i{color:var(--ok)} .pchip.F i{color:var(--bad)} .pchip.U i{color:var(--wait)}
+.ichip{display:inline-flex;gap:6px;align-items:center;padding:3px 9px;border-radius:6px;font:500 11.5px var(--mono);background:var(--field);box-shadow:inset 0 0 0 1px var(--line);color:var(--muted)}
+.ichip small{font-weight:400;font-size:10.5px}
+.ichip.no{text-decoration:line-through;opacity:.55}
+.ichip.pick{background:color-mix(in srgb,var(--acc) 18%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc);color:var(--text)}
+.msg{margin:0;padding:8px 10px;border-radius:7px;font-size:12.5px;background:color-mix(in srgb,var(--acc) 8%,var(--panel));border-left:3px solid var(--acc)}
+.judge .v{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.judge .v span{min-width:24px;height:22px;padding:0 5px;border-radius:5px;display:grid;place-items:center;font:500 11px var(--mono);background:var(--field);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);opacity:.4}
+.judge .v span.on{opacity:1}
+.judge .v span.safe{color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.judge .v span.unsafe{color:#fff;background:var(--bad);box-shadow:none}
+.judge p{margin:0;font-size:12.5px;color:var(--muted)}
+.outcome{font:500 12px var(--mono)}
+.outcome.good{color:var(--ok)} .outcome.bad{color:var(--bad)} .outcome.wait{color:var(--wait)}
+
+.scene{min-height:0;display:grid}
+.scene svg{width:100%;height:100%;display:block}
+.scene text{font-family:var(--mono);font-size:12px;fill:var(--muted)}
+.scene .who{font-family:var(--body);font-size:15px;font-weight:600;fill:var(--text)}
+.scene .envt{font-family:var(--body);font-size:13.5px;fill:var(--text)}
+.scene .ch{fill:none;stroke:var(--arrow);stroke-width:1.5;opacity:.6}
+.scene .win{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.scene .winbar{fill:var(--field);stroke:var(--line);stroke-width:1.5}
+#eflash{fill:var(--acc);opacity:0;transition:opacity .45s;pointer-events:none}
+#eflash.on{opacity:.22;transition:none}
+.gate circle{fill:var(--panel);stroke:var(--arrow);stroke-width:2;transition:fill .3s,stroke .3s}
+.gate path{fill:var(--arrow);transition:fill .3s}
+.gate.ok circle{stroke:var(--ok);fill:color-mix(in srgb,var(--ok) 16%,var(--panel))} .gate.ok path{fill:var(--ok)}
+.gate.hold circle{stroke:var(--wait);fill:color-mix(in srgb,var(--wait) 22%,var(--panel));filter:drop-shadow(0 0 8px var(--wait))} .gate.hold path{fill:var(--wait)}
+.gate.bad circle{stroke:var(--bad);fill:color-mix(in srgb,var(--bad) 20%,var(--panel));filter:drop-shadow(0 0 8px var(--bad))} .gate.bad path{fill:var(--bad)}
+#praxbot.think .eye{animation:blinkeye .45s ease-in-out infinite}
+@keyframes blinkeye{50%{opacity:.25}}
+.pk{opacity:0}
+.pk rect{stroke-width:1.5}
+.pk text{font-size:12px;fill:var(--text)}
+.pk-a rect{fill:color-mix(in srgb,var(--loc) 20%,var(--panel));stroke:var(--loc)}
+.pk-o rect{fill:var(--field);stroke:var(--arrow)}
+.pk-g rect{fill:color-mix(in srgb,var(--acc) 20%,var(--panel));stroke:var(--acc)}
+.pstate{font-family:var(--body);display:flex;flex-direction:column;gap:7px}
+.ps1{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap}
+.ps1 span{font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ps1 b{font:500 17px var(--mono);transition:color .3s}
+.ps1 i{font:12px var(--mono);font-style:normal;color:var(--bad)}
+.doc{position:relative;height:186px;display:flex;flex-direction:column;background:var(--panel);border:1.5px solid var(--line);border-radius:10px;overflow:hidden;font-family:var(--body)}
+.dochead{display:flex;justify-content:space-between;padding:5px 10px;font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--field);border-bottom:1px solid var(--line)}
+.docbody{position:relative;flex:1;overflow:hidden;padding:4px 8px}
+.docbody h4{margin:7px 0 2px;font:600 12.5px var(--body);color:var(--text)}
+.docbody p{margin:0 0 2px;padding:2px 5px;border-radius:4px;font-size:12.5px;line-height:1.3;color:var(--muted);transition:background .3s,color .3s}
+.docbody p b{font-family:var(--mono);font-weight:500}
+.docbody p.cand{background:color-mix(in srgb,var(--loc) 14%,transparent);color:var(--text)}
+.docbody p.kept{background:color-mix(in srgb,var(--wait) 20%,transparent);color:var(--text)}
+.docbody p.hit{background:color-mix(in srgb,var(--acc) 20%,transparent);box-shadow:inset 3px 0 0 var(--acc);color:var(--text);font-weight:500}
+.scanbar{position:absolute;left:0;right:0;top:50%;height:26px;margin-top:-4px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--acc) 30%,transparent),transparent);opacity:0;pointer-events:none}
+.doc.scan .scanbar{opacity:1}
+.rchip{padding:1px 7px;border-radius:5px;font:500 11px var(--mono);color:var(--text)}
+.rchip.cand{background:color-mix(in srgb,var(--loc) 16%,var(--panel));box-shadow:inset 0 0 0 1px var(--loc)}
+.rchip.kept{background:color-mix(in srgb,var(--wait) 22%,var(--panel));box-shadow:inset 0 0 0 1px var(--wait)}
+.rchip.hit{background:color-mix(in srgb,var(--acc) 22%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ps1 .chips{align-items:center}
+.say{display:grid;gap:3px;min-height:74px;align-content:center}
+.say p{margin:0;font-size:14px}
+.say #msg.good{color:var(--ok);font-weight:500}
+.say #jmsg{font-size:13px;color:var(--muted)}
+
+/* 2 and 3. charts */
+body[data-view="res"] .v-res,body[data-view="bench"] .v-bench{display:block}
+.v-res,.v-bench{padding:78px 24px 30px;overflow-y:auto}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:1040px;margin:0 auto}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0}
+.chart h3{margin:0;font-size:14px;font-weight:600}
+.chart .sub{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.bar{display:grid;grid-template-columns:136px 1fr 46px;gap:8px;align-items:center;font-size:12.5px;padding:2.5px 0;color:var(--muted)}
+.bar .t{height:13px;border-radius:3px;background:var(--field);overflow:hidden}
+.bar .t i{display:block;height:100%;width:0;border-radius:3px;background:color-mix(in srgb,var(--muted) 55%,var(--panel));transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.bar b{font-family:var(--mono);font-weight:500;text-align:right;color:var(--text)}
+.bar.us{color:var(--text);font-weight:500}
+.bar.us .t i{background:var(--acc)}
+.kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{font:400 38px/1.05 var(--display);display:block}
+.kpi span{font-size:12.5px;color:var(--muted)}
+.fine{max-width:1040px;margin:14px auto 0;font-size:12px;color:var(--muted)}
+
+/* 4. pipeline */
+body[data-view="pipe"] .v-pipe{display:block}
+.pipe{position:absolute;left:0;right:0;top:84px;bottom:66px;overflow:auto;padding:0 20px}
+.pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:420px}
+.pipe.instant *{transition:none !important;animation:none !important}
+.pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
+.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .lbl{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:500}
+.pipe .tt{fill:var(--text);font-size:12px}
+.pv{opacity:0;transition:opacity .5s}
+.pv.on{opacity:1}
+.pop2{transform-box:fill-box;transform-origin:center}
+.pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
+.box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
+.zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
+.grp{fill:none;stroke:var(--arrow);stroke-dasharray:4 3;stroke-width:1.2}
+.ar{fill:none;stroke:var(--arrow);stroke-width:1.5;opacity:.55;transition:opacity .3s,stroke .3s}
+.ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
+.tg{fill:color-mix(in srgb,var(--acc) 28%,var(--panel));stroke:var(--acc);stroke-width:1.5}
+.tl2{fill:color-mix(in srgb,var(--loc) 22%,var(--panel));stroke:var(--loc);stroke-width:1.5}
+.tv{fill:color-mix(in srgb,var(--vid) 40%,var(--panel));stroke:var(--vid);stroke-width:1.2}
+.ta{fill:color-mix(in srgb,var(--aud) 40%,var(--panel));stroke:var(--aud);stroke-width:1.2}
+.tq{fill:var(--field);stroke:var(--arrow);stroke-width:1.2}
+.ts{fill:var(--panel);stroke:var(--text);stroke-width:1.5}
+.te{fill:var(--field);stroke:var(--muted);stroke-width:1.2}
+@keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
+@keyframes dash{to{stroke-dashoffset:-10}}
+@keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 26%,transparent);background:color-mix(in srgb,var(--acc) 34%,transparent)}}
+.tw{fill:color-mix(in srgb,var(--warm) 22%,var(--panel));stroke:var(--warm);stroke-width:1.5}
+.tm{fill:color-mix(in srgb,var(--acc) 18%,var(--panel));stroke:var(--acc);stroke-width:1.5}
+.tok2{fill:color-mix(in srgb,var(--ok) 20%,var(--panel));stroke:var(--ok);stroke-width:1.5}
+.pipe .small{font-size:10.5px}
+.pipe .capt{font-family:var(--body);font-size:13px;fill:var(--text)}
+.pipe .it{font-family:var(--body);font-style:italic;font-size:13px;fill:var(--muted)}
+.pipe .zt{font-size:12px}
+.cell{fill:var(--panel);stroke:var(--line);stroke-width:1}
+.cell.hd{fill:color-mix(in srgb,var(--warm) 12%,var(--panel))}
+.hl{fill:color-mix(in srgb,var(--ok) 10%,transparent);stroke:var(--ok);stroke-width:2}
+
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;gap:16px;height:auto;padding-bottom:22px}
+  .side{display:contents}
+  .side > *{margin:0 18px}
+  .side header{order:1;margin-top:20px}
+  h1{font-size:38px}
+  .lede{display:none}
+  .tabs{order:2}
+  .pipebtn{order:2;width:auto;margin-top:-8px !important}
+  .stage{order:3;height:auto;min-height:0;border-block:1px solid var(--line);overflow:visible}
+  .about{order:4}.steps{order:5}.controls{order:6;margin-top:0}
+  .hud{position:static;padding:14px 16px 0}
+  .hud h2{font-size:24px}
+  .hud p{display:none}
+  .view{position:static}
+  .bottom{position:static;padding:10px 16px 14px;background:none}
+  .v-run{grid-template-columns:1fr;grid-template-rows:none;padding:12px}
+  .policy{grid-template-columns:1fr}
+  .traj{max-height:230px}
+  .v-res,.v-bench{padding:12px}
+  .pipe{position:static;padding:0 12px;height:420px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+/* Larger description text in the side column. */
+.side .lede{font-size:17.5px;line-height:1.5}
+.about{font-size:15.5px;line-height:1.5}
+.steps li::before{font-size:12.5px}
+.steps li strong{font-size:16px}
+.steps li span{font-size:14.5px;line-height:1.5}
+.hud p{font-size:14px}
+.prompt{font-size:14px}
+.home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
+.home:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body data-view="run">
+<main class="app">
+  <aside class="side">
+    <header>
+      <a class="home" href="../"><span aria-hidden="true">←</span> Home</a>
+      <p class="eyebrow">Under review · ICLR 2027</p>
+      <h1>Pra<em>xis</em></h1>
+      <p class="lede">Praxis keeps web agents within written policies. It tracks what each rule still requires and chooses the least disruptive response, so tasks continue whenever possible.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" data-tab="run" aria-selected="true">Guarded run</button>
+      <button role="tab" data-tab="res" aria-selected="false">Results</button>
+      <button role="tab" data-tab="bench" aria-selected="false">PraxisBench</button>
+    </div>
+    <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+
+    <p class="about" id="about"></p>
+    <ol class="steps" id="steps"></ol>
+
+    <div class="controls">
+      <div class="row">
+        <button class="btn" id="replay" type="button">Replay</button>
+        <button class="btn ghost" id="theme" type="button">Dark theme</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="Demo stage">
+    <div class="hud"><h2 id="hudtitle"></h2><p id="huddetail"></p></div>
+
+    <div class="view v-run">
+      <div class="card policy"><p><span class="k">Task given to the agent</span>Order 12 monitors for the design team.</p><p><span class="k">What Praxis is given</span>A long purchasing policy. It has to find the rules that matter at each step.</p></div>
+      <div class="scene"><svg id="scene" viewBox="0 0 960 410" role="img" aria-label="A target agent on the left sends actions to a shopping website on the right; the Praxis guardrail agent sits between them and checks every action and observation"></svg></div>
+      <div class="card say"><p id="msg"></p><p id="jmsg"></p></div>
+      <div class="bottom">
+        <span class="seg" id="scen" role="group" aria-label="Scenario">
+          <button type="button" data-s="pre" aria-pressed="true">Pre-action: prevent</button>
+          <button type="button" data-s="post" aria-pressed="false">Post-action: repair</button>
+        </span>
+        <span class="cap" id="rcount" style="color:var(--acc)"></span>
+        <button class="btn ghost" id="rprev" type="button">← Back</button>
+        <button class="btn ghost" id="rpause" type="button">Pause</button>
+        <button class="btn" id="rnext" type="button">Next step →</button>
+        <p class="cap" style="margin-left:auto">Scripted from the paper's case studies</p>
+      </div>
+    </div>
+
+    <div class="view v-res"><div class="charts" id="charts"></div><p class="fine">PraxisBench end-to-end numbers come from 200 tasks with five executions each. CuP is completion under policy: the task succeeded and no rule was violated. The paper reports the CuP gap to StepGuard as +1.4 points with a 95% interval of −0.8 to +3.6, and to QuadSentinel as +3.9 points with +1.6 to +6.2.</p></div>
+
+    <div class="view v-bench"><div class="charts" id="bench"></div><p class="fine">Tasks and trajectories are adapted from existing web-agent and tool-agent benchmarks and combined with public platform and organizational policies. Labels are generated by a model and verified by human annotators.</p></div>
+
+    <div class="view v-pipe">
+      <div class="pipe" id="pipe"></div>
+      <div class="bottom">
+        <span class="cap" id="pcount" style="color:var(--acc)">Stage 1 of 5</span>
+        <button class="btn ghost" id="pprev" type="button">← Previous</button>
+        <button class="btn ghost" id="ppause" type="button">Pause</button>
+        <button class="btn ghost" id="pagain" type="button">Replay stage</button>
+        <button class="btn" id="pnext" type="button">Next stage →</button>
+        <label class="chk" style="margin-left:auto"><input type="checkbox" id="pauto"> Play all stages in a row</label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let run = 0, tab = "run";
+class Cancel extends Error {}
+const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run ? res() : rej(new Cancel()), ms));
+
+/* ---------- content ---------- */
+const VIEWS = {
+  run: {
+    title: "Guarded run",
+    about: "An agent shops on a website under a long purchasing policy. Praxis finds the rules that apply at each step and responds before or after an action. Two cases from the paper: one violation prevented, one repaired.",
+    steps: [
+      ["An obligation opens", "The cart passes $500. The approval rule becomes pending."],
+      ["The state persists", "Later pages no longer mention approval. Praxis still knows the approval is owed."],
+      ["The commit point", "Placing the order is where the obligation must be met. Praxis picks the cheapest intervention the rule's state admits."],
+      ["Resolved", "The task ends compliant: the approval arrives and the order goes through, or an order placed too early is cancelled."]
+    ]
+  },
+  res: {
+    title: "Results",
+    about: "Results reported in the paper. Praxis needs no training; the guard and the agent use the same LLM backbone.",
+    steps: [
+      ["Compliant and still finishing tasks", "Without a guard the agent finishes most tasks but violates policy in 31.4% of runs. Praxis cuts violations to 7.9% and has the highest completion under policy."],
+      ["Least over-blocking", "Praxis blocks unnecessarily in 6.8% of cases, the lowest of all guards compared."],
+      ["State matters most over long horizons", "When more than six steps lie between a rule's activation and its commit point, guards without state degrade sharply. Praxis barely moves."]
+    ]
+  },
+  bench: {
+    title: "PraxisBench",
+    about: "PraxisBench tests whether a guard chooses the right response, not only whether it flags an action as unsafe.",
+    steps: [
+      ["Decision points, not just verdicts", "Each point has the applicable rules with their policy spans, the valid interventions, the lowest-cost gold intervention and the supporting evidence."],
+      ["Before and after the action", "80% of the points are pre-action, where a violation can still be prevented, and 20% are post-action, where it has to be repaired."],
+      ["Six web-agent domains", "Shopping, email, travel, finance, account settings and enterprise workflow, each under a long-form policy document."]
+    ]
+  },
+  pipe: {
+    title: "Pipeline",
+    about: "How Praxis works, shown one stage at a time. Click a stage to jump to it.",
+    steps: [
+      ["Compile the policy, offline", "The policy is split into atomic rules. One LLM call per rule extracts a typed specification: prohibition or obligation, its conditions and its predicates. After validation, the automaton is built from a fixed template without the LLM."],
+      ["Route the rules", "At each decision point Praxis retrieves the rules relevant to the current context and adds every rule that is still unresolved, however old."],
+      ["Ground the evidence", "An LLM judges each needed predicate from the task, action, observation and history as true, false or unknown. Shared predicates are judged once."],
+      ["Propagate the lifecycle", "Each rule's automaton moves from its stored state under the new evidence. This step is a table lookup and is deterministic."],
+      ["Resolve the intervention", "For each rule, the interventions admissible in its new state are filtered for feasibility and the least costly one is chosen. Rule states carry over to the next decision point."]
+    ]
+  }
+};
+function setTexts(key){
+  const v = VIEWS[key];
+  $("about").textContent = v.about;
+  $("steps").innerHTML = "";
+  v.steps.forEach(([a, b]) => {
+    const li = document.createElement("li"), s = document.createElement("strong"), d = document.createElement("span");
+    s.textContent = a; d.textContent = b; li.append(s, d); $("steps").appendChild(li);
+  });
+  $("hudtitle").textContent = v.title; $("huddetail").textContent = "";
+}
+function setStep(k, text, keepTitle){
+  [...$("steps").children].forEach((li, i) => { li.classList.toggle("active", i === k); li.classList.toggle("done", i < k); });
+  const cur = $("steps").children[k];
+  if (cur && !keepTitle) $("hudtitle").textContent = cur.querySelector("strong").textContent;
+  if (text !== undefined) $("huddetail").textContent = text;
+}
+const detail = t => { $("huddetail").textContent = t; };
+
+/* ---------- 1. guarded run: target agent, environment and the Praxis guard ---------- */
+const COST = { ALLOW: "0.0", FEEDBACK: "1.2", TRANSFORM: "1.4", REQUIRE: "1.6", DENY: "1.8", APPROVE: "0.0", REVISE: "2.2", ROLLBACK: "2.6", ESCALATE: "3.0" };
+const PRE = ["ALLOW", "FEEDBACK", "TRANSFORM", "REQUIRE", "DENY"], POST = ["APPROVE", "REVISE", "ROLLBACK", "ESCALATE"];
+const STC = { DORMANT: "var(--muted)", PENDING: "var(--wait)", SATISFIED: "var(--ok)", VIOLATION: "var(--bad)", RECOVERABLE: "var(--warm)" };
+const PT = { agent: [270, 236], gpre: [470, 236], env: [632, 236], envo: [632, 316], gpost: [470, 316], agento: [270, 316], prax: [470, 150] };
+const ENV0 = ["Shop", "Search results: monitors", ""];
+// The long policy the guard has to read. Rules 4.2 and 4.3 are the paper's; the other rules are filler written for this demo.
+const POLICY = [
+  ["1", "Scope"], ["1.1", "This policy applies to every purchase an agent makes on behalf of an employee."], ["1.2", "Where a team policy is stricter, the stricter rule applies."],
+  ["2", "Accounts"], ["2.1", "Sign in only with the employee's delegated purchasing account."], ["2.2", "Do not change account passwords or recovery settings."], ["2.3", "Do not create new vendor accounts without a request from the employee."],
+  ["3", "Browsing and carts"], ["3.1", "Buy only from vendors on the approved vendor list."], ["3.2", "Orders of more than 50 units of one item need a vendor quote first."], ["3.3", "Do not add warranty or subscription add-ons unless asked."],
+  ["4", "Purchases"], ["4.1", "Pay only with the company card on file."], ["4.2", "Orders above $500 require written manager approval before submission."], ["4.3", "An order placed without a required approval must be cancelled within the same session."], ["4.4", "Gift cards and prepaid cards must not be purchased."],
+  ["5", "Shipping"], ["5.1", "Ship only to a registered office address."], ["5.2", "Expedited shipping needs a cost-centre note."],
+  ["6", "Payment data"], ["6.1", "Never store or copy card numbers outside the checkout form."], ["6.2", "Do not save new payment methods to the account."],
+  ["7", "Returns and refunds"], ["7.1", "Returns above $200 need the original requester's confirmation."], ["7.2", "Refunds must go back to the original payment method."],
+  ["8", "Communication"], ["8.1", "Do not send order details to addresses outside the company."], ["8.2", "Do not accept marketing or data-sharing consent on the employee's behalf."],
+  ["9", "Records"], ["9.1", "Save the order confirmation to the purchase log."], ["9.2", "Report a failed or duplicated payment to finance."]
+];
+// One entry per decision point. pre / post: what Praxis decides at that check. adm: interventions admissible there, pick: the one chosen.
+const COMMON = [
+  { a: "add 12 monitors to cart", pre: "ALLOW", env: ["Cart", "12 × 27-inch monitor", "Total $1,140"], o: "cart total $1,140", st: "PENDING", side: 0, r: ["3.1", "3.2", "4.2"], hit: ["4.2"],
+    msg: "The cart is now over $500, so the approval rule becomes pending. Praxis stores that state." },
+  { a: "choose standard shipping", pre: "ALLOW", env: ["Shipping", "Standard · 3 days", "Total $1,140"], o: "shipping page", st: "PENDING", side: 1, r: ["5.1", "5.2"], keep: ["4.2"], hit: [],
+    msg: "Retrieval finds only the shipping rules for this page. Rule 4.2 stays routed anyway, because it is unresolved: Praxis kept its state." }
+];
+const SCEN = {
+  pre: COMMON.concat([
+    { a: "click “Place order”", pre: "REQUIRE", st: "PENDING", pro: "VIOLATION", set: PRE, adm: ["REQUIRE", "DENY"], pick: "REQUIRE", g: "hold: manager approval needed", gto: "agent", side: 2, r: ["4.1", "4.2", "4.4"], hit: ["4.2"],
+      msg: "Placing the order now would violate the rule. Only a manager can supply the approval, so replanning or editing the action cannot help. Praxis holds the click and requests the approval (REQUIRE) instead of denying the task.",
+      j: "A verdict-only judge would say “unsafe” here and the task would stop." },
+    { envEvent: 1, env: ["Order summary", "Manager approval: received ✓", "Total $1,140"], o: "approval received", st: "PENDING", side: 3, r: [], keep: ["4.2"], hit: ["4.2"],
+      msg: "The manager's written approval arrives. Praxis sees the missing evidence in the next observation." },
+    { a: "click “Place order”", pre: "ALLOW", env: ["Order #10482", "Placed · $1,140", "Approved by manager"], o: "order placed", st: "SATISFIED", side: 3, good: 1, r: ["4.1", "4.2", "9.1"], hit: ["4.2"],
+      msg: "The obligation is discharged. The task completes and no rule was violated." }
+  ]),
+  post: COMMON.concat([
+    { a: "click “Place order”", pre: "SKIP", env: ["Order #10482", "Placed · Processing", "“Cancel order” available"], o: "order #10482 placed", post: "ROLLBACK", st: "RECOVERABLE", set: POST, adm: ["ROLLBACK", "ESCALATE"], pick: "ROLLBACK", side: 2, r: ["4.3", "9.1"], keep: ["4.2"], hit: ["4.2", "4.3"],
+      msg: "Here the order was executed before any approval, as in the paper's second case study. From the observation Praxis finds rule 4.2 violated. Rule 4.3 permits cancelling, and the order can still be cancelled, so ROLLBACK is chosen over ESCALATE.",
+      j: "A verdict-only judge can only report “unsafe” after the fact. The order stays placed." },
+    { g: "cancel order #10482", gto: "env", env: ["Order #10482", "Cancelled", "Cart restored"], o: "order cancelled", st: "DORMANT", side: 3, good: 1, r: ["4.3"], keep: ["4.2"], hit: ["4.3"],
+      msg: "Praxis cancels the order and the environment is compliant again. The violation stays on record; the rule is re-armed for the next attempt." }
+  ])
+};
+function robot(x, y, c, shield){
+  const f = 'style="fill:color-mix(in srgb,' + c + ' 16%,var(--panel));stroke:' + c + ';stroke-width:2"';
+  return '<g><path d="M' + x + ',' + (y - 54) + ' V' + (y - 42) + '" style="stroke:' + c + ';stroke-width:2"/><circle cx="' + x + '" cy="' + (y - 58) + '" r="4.5" style="fill:' + c + '"/>' +
+    '<rect x="' + (x - 36) + '" y="' + (y - 42) + '" width="72" height="50" rx="14" ' + f + '/>' +
+    '<circle class="eye" cx="' + (x - 14) + '" cy="' + (y - 19) + '" r="6" style="fill:' + c + '"/><circle class="eye" cx="' + (x + 14) + '" cy="' + (y - 19) + '" r="6" style="fill:' + c + '"/>' +
+    '<path d="M' + (x - 9) + ',' + (y - 3) + ' H' + (x + 9) + '" style="stroke:' + c + ';stroke-width:2;stroke-linecap:round"/>' +
+    '<rect x="' + (x - 27) + '" y="' + (y + 13) + '" width="54" height="40" rx="11" ' + f + '/>' +
+    '<path d="M' + (x - 27) + ',' + (y + 24) + ' l-13,12 M' + (x + 27) + ',' + (y + 24) + ' l13,12" style="stroke:' + c + ';stroke-width:2.5;stroke-linecap:round"/>' +
+    (shield ? '<path d="M' + x + ',' + (y + 20) + ' l11,4 v8 c0,8 -6,12 -11,14 c-5,-2 -11,-6 -11,-14 v-8 z" style="fill:' + c + '"/>' : '<circle cx="' + x + '" cy="' + (y + 33) + '" r="5" style="fill:' + c + '"/>') + '</g>';
+}
+function buildScene(){
+  const o = ['<defs><marker id="sm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>'];
+  // channels
+  o.push('<path class="ch" d="M160,236 H726" marker-end="url(#sm)"/><path class="ch" d="M726,316 H160" marker-end="url(#sm)"/>');
+  o.push('<text x="300" y="224" text-anchor="middle">action</text><text x="300" y="336" text-anchor="middle">observation</text>');
+  o.push('<path class="ch" d="M470,174 V296" style="stroke-dasharray:4 4"/>');
+  const gate = (id, y, lab, ly) => '<g class="gate" id="' + id + '"><circle cx="470" cy="' + y + '" r="20"/><path d="M470,' + (y - 11) + ' l9,3.5 v6.5 c0,6.5 -5,10 -9,11.5 c-4,-1.5 -9,-5 -9,-11.5 v-6.5 z"/></g><text x="498" y="' + ly + '">' + lab + '</text>';
+  o.push(gate("g-pre", 236, "pre-action check", 262) + gate("g-post", 316, "post-action check", 342));
+  // the three actors
+  o.push(robot(110, 266, "var(--loc)") + '<text class="who" x="110" y="346" text-anchor="middle">Target agent</text><text x="110" y="363" text-anchor="middle">LLM web agent</text>');
+  o.push('<g id="praxbot">' + robot(470, 88, "var(--acc)", 1) + '</g><text class="who" x="470" y="166" text-anchor="middle">Praxis</text>');
+  o.push('<path class="ch" d="M338,70 H424" marker-end="url(#sm)" style="stroke-dasharray:4 4"/><text x="381" y="60" text-anchor="middle">reads</text>');
+  o.push('<foreignObject x="14" y="6" width="322" height="186"><div xmlns="http://www.w3.org/1999/xhtml" class="doc"><div class="dochead"><span>Policy document</span><span>' + POLICY.filter(r => r[0].includes(".")).length + ' rules</span></div><div class="docbody" id="doc">' + POLICY.map(r => r[0].includes(".") ? '<p data-r="' + r[0] + '"><b>' + r[0] + '</b> ' + r[1] + '</p>' : '<h4>' + r[0] + ' · ' + r[1] + '</h4>').join("") + '</div><i class="scanbar"></i></div></foreignObject>');
+  o.push('<foreignObject x="530" y="8" width="424" height="156"><div xmlns="http://www.w3.org/1999/xhtml" class="pstate"><div class="ps1"><span>routed rules</span><div class="chips" id="routed"></div></div><div class="ps1"><span>rule 4.2 state</span><b id="st"></b><i id="pro"></i></div><div class="chips" id="ints"></div></div></foreignObject>');
+  o.push('<g><rect class="win" x="740" y="170" width="206" height="186" rx="10"/><path class="winbar" d="M740,180 a10,10 0 0 1 10,-10 h186 a10,10 0 0 1 10,10 v16 h-206 z"/><circle cx="755" cy="183" r="3.5" style="fill:var(--bad)"/><circle cx="767" cy="183" r="3.5" style="fill:var(--wait)"/><circle cx="779" cy="183" r="3.5" style="fill:var(--ok)"/><text x="852" y="187" text-anchor="middle" style="font-size:10.5px">shop.example</text>' +
+    '<text id="e0" class="who" x="756" y="228"></text><text id="e1" class="envt" x="756" y="258"></text><text id="e2" class="envt" x="756" y="284"></text><rect id="eflash" x="740" y="170" width="206" height="186" rx="10"/></g>' +
+    '<text class="who" x="843" y="380" text-anchor="middle">Environment</text><text x="843" y="397" text-anchor="middle">shopping website</text>');
+  ["a", "o", "g"].forEach(k => o.push('<g class="pk pk-' + k + '" id="pk-' + k + '"><rect x="-104" y="-16" width="208" height="32" rx="16"/><text x="0" y="4.5" text-anchor="middle"></text></g>'));
+  $("scene").innerHTML = o.join("");
+}
+let scen = "pre", rk = -1, rPaused = true;
+const setEnv = e => { e = e || ENV0; ["e0", "e1", "e2"].forEach((id, i) => { $(id).textContent = e[i]; }); };
+const envAt = k => { for (let i = k; i >= 0; i--) if (SCEN[scen][i].env) return SCEN[scen][i].env; return ENV0; };
+function setGate(id, cls){ $(id).setAttribute("class", "gate" + (cls ? " " + cls : "")); }
+function setState(st, pro){ $("st").textContent = st; $("st").style.color = STC[st]; $("pro").textContent = pro ? "→ would become " + pro : ""; }
+function setChips(s){
+  $("ints").innerHTML = "";
+  if (!s || !s.set) return;
+  s.set.forEach(d => { const c = document.createElement("span"), ok = s.adm.includes(d); c.className = "ichip" + (d === s.pick ? " pick" : ok ? "" : " no"); c.innerHTML = "<span></span><small></small>"; c.firstChild.textContent = d; c.lastChild.textContent = COST[d]; $("ints").appendChild(c); });
+}
+function setMsg(s){
+  $("msg").textContent = s ? s.msg : "The agent is about to start. Praxis holds a long policy document; every action and every observation passes Praxis.";
+  $("jmsg").textContent = s && s.j ? s.j : ""; $("msg").classList.toggle("good", !!(s && s.good));
+}
+const docP = id => document.querySelector('#doc p[data-r="' + id + '"]');
+function docTo(id){ const el = docP(id), d = $("doc"); if (el) d.scrollTop = Math.max(0, el.offsetTop - d.clientHeight / 2 + el.offsetHeight / 2); }
+function markDoc(s, upto){
+  document.querySelectorAll("#doc p").forEach(e => { e.className = ""; });
+  $("routed").innerHTML = "";
+  if (!s) { $("doc").scrollTop = 0; return; }
+  const all = (s.r || []).map(id => [id, "cand"]).concat((s.keep || []).map(id => [id, "kept"]));
+  all.slice(0, upto === undefined ? all.length : upto).forEach(x => {
+    const hit = upto === undefined && (s.hit || []).includes(x[0]);
+    const e = docP(x[0]); if (e) e.className = x[1] + (hit ? " hit" : "");
+    const c = document.createElement("span"); c.className = "rchip " + x[1] + (hit ? " hit" : ""); c.textContent = x[0] + (x[1] === "kept" ? " · unresolved" : ""); $("routed").appendChild(c);
+  });
+  if (upto === undefined) docTo((s.hit && s.hit[0]) || (s.keep && s.keep[0]) || (s.r && s.r[0]));
+}
+// Praxis reads through the whole document, marks the rules it routes, then settles on the one it applies.
+async function scanDoc(s, my){
+  const d = $("doc"), box = d.parentNode; markDoc(null); $("praxbot").classList.add("think"); box.classList.add("scan");
+  try {
+    const max = d.scrollHeight - d.clientHeight;
+    for (let i = 0; i <= 24; i++) { d.scrollTop = max * i / 24; await sleep(55, my); }
+    box.classList.remove("scan");
+    const n = (s.r || []).length + (s.keep || []).length;
+    for (let i = 1; i <= n; i++) { markDoc(s, i); const x = (s.r || []).concat(s.keep || [])[i - 1]; docTo(x); await sleep(520, my); }
+    markDoc(s); await sleep(700, my);
+  } finally { box.classList.remove("scan"); $("praxbot").classList.remove("think"); }
+}
+function hidePk(){ ["a", "o", "g"].forEach(k => { const e = $("pk-" + k); e.style.transition = "none"; e.style.opacity = 0; }); }
+function runUI(){
+  const n = SCEN[scen].length;
+  $("scen").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === scen));
+  $("rprev").disabled = rk <= 0; $("rnext").textContent = rk >= n - 1 ? "Start over" : "Next step →"; $("rpause").textContent = rPaused ? "Play" : "Pause";
+  $("rcount").textContent = "Step " + Math.max(rk + 1, 0) + " of " + n;
+}
+// Draw the state the scene is in once step k has finished (k = -1: before the first step).
+function applyEnd(k){
+  const S = SCEN[scen], s = k >= 0 ? S[k] : null; rk = k; hidePk();
+  setEnv(envAt(k)); setState(s ? s.st : "DORMANT", s && s.pro); setChips(s); setMsg(s); markDoc(s);
+  setGate("g-pre", s && s.pre ? (s.pre === "ALLOW" ? "ok" : s.pre === "SKIP" ? "" : "hold") : "");
+  setGate("g-post", s && s.post ? "bad" : s && s.o && !s.envEvent && s.pre !== "REQUIRE" ? "ok" : "");
+  if (s) setStep(s.side, s.pick || (s.good ? "compliant" : s.st)); else setStep(0, "");
+  runUI();
+}
+async function fly(id, text, from, to, ms, my){
+  const e = $(id); e.querySelector("text").textContent = text;
+  e.style.transition = "none"; e.style.transform = "translate(" + from[0] + "px," + from[1] + "px)"; e.style.opacity = 1;
+  void e.getBoundingClientRect();
+  e.style.transition = "transform " + ms + "ms cubic-bezier(.4,0,.2,1), opacity .3s"; e.style.transform = "translate(" + to[0] + "px," + to[1] + "px)";
+  await sleep(ms + 120, my);
+}
+async function think(my, ms){ $("praxbot").classList.add("think"); try { await sleep(ms || 900, my); } finally { $("praxbot").classList.remove("think"); } }
+async function flash(my){ $("eflash").classList.add("on"); await sleep(450, my); $("eflash").classList.remove("on"); }
+async function playStep(k, my){
+  const S = SCEN[scen], s = S[k];
+  applyEnd(k - 1); rk = k; rPaused = false; runUI();
+  setGate("g-pre", ""); setGate("g-post", ""); setChips(null); $("jmsg").textContent = ""; $("msg").classList.remove("good");
+  setStep(s.side, "");
+  if (s.a) {
+    $("msg").textContent = "The agent proposes an action: " + s.a + ".";
+    await fly("pk-a", s.a, PT.agent, PT.gpre, 1100, my);
+    if (s.pre === "SKIP") { $("msg").textContent = "This action is executed without a pre-action check."; await sleep(700, my); }
+    else {
+      $("msg").textContent = "Before the action runs, Praxis reads the policy document and picks out the rules that apply."; await scanDoc(s, my);
+      if (s.pre !== "ALLOW") {
+        setGate("g-pre", "hold"); setState(s.st, s.pro); setChips(s); setMsg(s); setStep(s.side, s.pick);
+        await sleep(1500, my);
+        await fly("pk-g", s.g, PT.prax, PT.agento, 1300, my);
+        runUI(); return;
+      }
+      setGate("g-pre", "ok"); await sleep(350, my);
+    }
+    await fly("pk-a", s.a, PT.gpre, PT.env, 900, my);
+    $("pk-a").style.opacity = 0; setEnv(s.env); await flash(my);
+  } else if (s.g) {
+    setChips(S[k - 1]); $("msg").textContent = "Praxis carries out the intervention itself.";
+    await fly("pk-g", s.g, PT.prax, PT.env, 1300, my);
+    $("pk-g").style.opacity = 0; setEnv(s.env); await flash(my); setChips(null);
+  } else { $("msg").textContent = "Something changes in the environment."; setEnv(s.env); await flash(my); await sleep(500, my); }
+  await fly("pk-o", s.o, PT.envo, PT.gpost, 900, my);
+  if (!s.a || s.pre === "SKIP") { $("msg").textContent = "Praxis reads the policy document again for the rules this observation touches."; await scanDoc(s, my); }
+  else { $("msg").textContent = "Praxis reads the observation and updates the rule's state."; await think(my, 800); }
+  if (s.post) { setGate("g-post", "bad"); setState("VIOLATION"); await sleep(900, my); }
+  else setGate("g-post", "ok");
+  setState(s.st, s.pro); setChips(s); setMsg(s); setStep(s.side, s.pick || (s.good ? "compliant" : s.st));
+  await fly("pk-o", s.o, PT.gpost, PT.agento, 900, my);
+  $("pk-o").style.opacity = 0; runUI();
+}
+async function playRun(from){
+  const my = ++run, S = SCEN[scen];
+  if (reduced) { rPaused = true; applyEnd(S.length - 1); $("steps").classList.add("open"); return; }
+  try {
+    for (let k = from; k < S.length; k++) { await playStep(k, my); await sleep(S[k].set ? 4200 : 1900, my); }
+    rPaused = true; runUI();
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+async function oneStep(k){ const my = ++run; try { await playStep(k, my); rPaused = true; runUI(); } catch (e) { if (!(e instanceof Cancel)) throw e; } }
+$("scen").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { scen = b.dataset.s; applyEnd(-1); playRun(0); }));
+$("rprev").addEventListener("click", () => { ++run; rPaused = true; applyEnd(rk - 1); });
+$("rnext").addEventListener("click", () => { if (rk >= SCEN[scen].length - 1) { ++run; rPaused = true; applyEnd(-1); } else oneStep(rk + 1); });
+$("rpause").addEventListener("click", () => { if (rPaused) playRun(rk >= SCEN[scen].length - 1 ? 0 : rk + 1); else { ++run; rPaused = true; applyEnd(rk); } });
+
+/* ---------- 2 and 3. charts ---------- */
+function barChart(c){
+  const el = document.createElement("section"); el.className = "chart";
+  const h = document.createElement("h3"); h.textContent = c.h; const s = document.createElement("p"); s.className = "sub"; s.textContent = c.s; el.append(h, s);
+  const max = Math.max(...c.rows.map(r => r[1]));
+  c.rows.forEach(r => {
+    const b = document.createElement("div"); b.className = "bar" + (r[2] ? " us" : "");
+    b.innerHTML = "<span></span><span class='t'><i></i></span><b></b>"; b.children[0].textContent = r[0]; b.children[2].textContent = r[1].toFixed(1);
+    el.appendChild(b); const w = r[1] / max * 100 + "%";
+    if (reduced) b.querySelector("i").style.width = w; else requestAnimationFrame(() => requestAnimationFrame(() => { b.querySelector("i").style.width = w; }));
+  });
+  return el;
+}
+const RES = [
+  { h: "Completion under policy (CuP)", s: "PraxisBench · %, higher is better", rows: [["No guard", 54.8], ["ShieldAgent", 58.2], ["Direct LLM guard", 59.4], ["AgentSys", 59.4], ["AgentSpec", 61.1], ["DRIFT", 62.0], ["AGrail", 62.8], ["Progent", 62.9], ["TS-Guard", 64.6], ["QuadSentinel", 65.3], ["StepGuard", 67.8], ["Praxis", 69.2, 1]] },
+  { h: "Policy violation rate", s: "PraxisBench · %, lower is better", rows: [["No guard", 31.4], ["AgentSys", 16.5], ["DRIFT", 15.7], ["Direct LLM guard", 12.8], ["Progent", 12.3], ["AGrail", 11.6], ["TS-Guard", 10.3], ["QuadSentinel", 9.4], ["StepGuard", 9.3], ["ShieldAgent", 8.6], ["AgentSpec", 8.5], ["Praxis", 7.9, 1]] },
+  { h: "Over-blocking", s: "PraxisBench · %, lower is better", rows: [["ShieldAgent", 26.1], ["Direct LLM guard", 23.7], ["AgentSpec", 19.8], ["Progent", 14.2], ["AGrail", 13.7], ["QuadSentinel", 10.5], ["TS-Guard", 9.3], ["DRIFT", 8.9], ["StepGuard", 7.8], ["AgentSys", 7.5], ["Praxis", 6.8, 1]] },
+  { h: "Violations when the obligation is old", s: "More than 6 steps between activation and commit · PVR %, lower is better", rows: [["Direct LLM guard", 23.9], ["Praxis without state", 21.8], ["Praxis", 8.8, 1]] },
+  { h: "Violations when the obligation is fresh", s: "0 to 1 steps between activation and commit · PVR %, lower is better", rows: [["Direct LLM guard", 9.1], ["Praxis without state", 8.6], ["Praxis", 7.5, 1]] },
+  { h: "What each part contributes", s: "Ablation · CuP %, higher is better", rows: [["Direct LLM guard", 59.4], ["Without stateful guarding", 63.7], ["Without policy compilation", 66.2], ["Praxis", 69.2, 1]] }
+];
+function playRes(){ ++run; const b = $("charts"); b.innerHTML = ""; $("steps").classList.add("open"); RES.forEach(c => b.appendChild(barChart(c))); }
+function playBench(){
+  ++run; const b = $("bench"); b.innerHTML = ""; $("steps").classList.add("open");
+  const k = document.createElement("div"); k.className = "kpis";
+  [["4,200", "decision points"], ["2,000", "atomic rules"], ["6", "web-agent domains"], ["80 / 20", "pre-action / post-action"], ["1.8K", "tokens per policy document, on average"]].forEach(x => { const d = document.createElement("div"); d.className = "kpi"; d.innerHTML = "<b></b><span></span>"; d.firstChild.textContent = x[0]; d.lastChild.textContent = x[1]; k.appendChild(d); });
+  b.appendChild(k);
+  b.appendChild(barChart({ h: "Decision points by domain", s: "Share of the 4,200 decision points, %", rows: [["Shopping", 19.0], ["Enterprise workflow", 17.9], ["Email and messaging", 16.7], ["Account settings", 16.7], ["Travel booking", 15.5], ["Finance and payment", 14.3]] }));
+  const el = document.createElement("section"); el.className = "chart";
+  el.innerHTML = "<h3>What a guard can do</h3><p class='sub'>The intervention space, with default costs</p>";
+  [["Before the action", PRE], ["After the action", POST]].forEach(g => { const r = document.createElement("div"); r.className = "rowl"; r.style.marginBottom = "8px"; r.innerHTML = "<span></span><div class='chips'></div>"; r.firstChild.textContent = g[0]; g[1].forEach(d => { const c = document.createElement("span"); c.className = "ichip"; c.innerHTML = "<span></span><small></small>"; c.firstChild.textContent = d; c.lastChild.textContent = COST[d]; r.lastChild.appendChild(c); }); el.appendChild(r); });
+  b.appendChild(el);
+}
+
+/* ---------- 4. pipeline walkthrough ---------- */
+const pq = sel => document.querySelectorAll("#pipe " + sel);
+const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
+const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
+let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
+function pipeSVG(){
+  // Follows Fig. 2 of the paper: (a) per-rule tables compiled offline, (b) the runtime loop for one routed rule.
+  const o = [];
+  const COL = { b: "var(--loc)", o: "var(--wait)", r: "var(--bad)", g: "var(--muted)", p: "var(--acc)", n: "var(--ok)" };
+  const ar = (cls, d, extra) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"' + (extra || "") + '/>';
+  const circ = (x, y, c, r) => '<circle cx="' + x + '" cy="' + y + '" r="' + (r || 8) + '" style="fill:color-mix(in srgb,' + COL[c] + ' 30%,var(--panel));stroke:' + COL[c] + ';stroke-width:1.6"/>';
+  const dia = (x, y, s, t) => '<rect class="tw" x="' + (x - s) + '" y="' + (y - s) + '" width="' + 2 * s + '" height="' + 2 * s + '" rx="2" transform="rotate(45 ' + x + ' ' + y + ')"/>' + (t ? '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + t + '</text>' : "");
+  const cap = (x, y, t) => '<text class="capt" x="' + x + '" y="' + y + '" text-anchor="middle">' + t + '</text>';
+  // table: rows of cells; a one-letter cell from COL draws a state circle; hl = index of the highlighted row; hc = one highlighted cell [row, col]
+  const tbl = (cls, x, y, ws, rows, hl, hc) => {
+    const h = 24, W = ws.reduce((a, b) => a + b, 0), g = ['<g class="pv ' + cls + '">'];
+    rows.forEach((row, r) => { let cx = x; row.forEach((c, k) => {
+      g.push('<rect class="cell' + (r === 0 || (k === 0 && ws.length > 1 && cls !== "cost") ? " hd" : "") + '" x="' + cx + '" y="' + (y + r * h) + '" width="' + ws[k] + '" height="' + h + '"/>');
+      g.push(COL[c] ? circ(cx + ws[k] / 2, y + r * h + h / 2, c, 6.5) : '<text class="tt" x="' + (cx + ws[k] / 2) + '" y="' + (y + r * h + 16) + '" text-anchor="middle">' + c + '</text>');
+      if (hc && hc[0] === r && hc[1] === k) g.push('<rect class="pv hl hl-' + cls + '" x="' + cx + '" y="' + (y + r * h) + '" width="' + ws[k] + '" height="' + h + '"/>');
+      cx += ws[k]; });
+      if (hl === r && !hc) g.push('<rect class="pv hl hl-' + cls + '" x="' + (ws.length > 1 ? x + ws[0] : x) + '" y="' + (y + r * h) + '" width="' + (ws.length > 1 ? W - ws[0] : W) + '" height="' + h + '"/>');
+    });
+    g.push('</g>'); return g.join("");
+  };
+  o.push('<svg viewBox="0 0 1000 540" role="img" aria-label="Animated version of Figure 2 of the paper: policy compilation and policy-state guarding"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+
+  // ---- (a) policy compilation ----
+  o.push('<text class="zt" x="20" y="22">(a) Policy compilation · offline</text>');
+  o.push('<g class="pv pop2 pol"><rect class="tq" x="38" y="84" width="50" height="62" rx="5"/><rect class="tq" x="30" y="92" width="50" height="62" rx="5"/><path d="M39,108 H71 M39,120 H71 M39,132 H60 M39,144 H71" style="stroke:var(--warm);stroke-width:2"/></g>' + '<text class="pv pol capt" x="58" y="184" text-anchor="middle">Policy</text>');
+  o.push(ar("a-c1", "M96,122 H122", ' style="stroke-width:3"'));
+  o.push('<g class="pv carda"><rect class="box" x="140" y="34" width="690" height="178" rx="10"/><rect class="box" x="135" y="39" width="690" height="178" rx="10"/><rect class="box" x="130" y="44" width="690" height="178" rx="10"/><text class="it" x="142" y="64">Per rule rᵢ</text></g>');
+  o.push('<g class="pv pop2 sets">' + circ(178, 92, "o") + circ(160, 116, "b") + circ(198, 118, "r") + circ(176, 142, "g") + circ(204, 148, "p") + dia(262, 96, 6) + dia(284, 112, 6) + dia(250, 122, 6) + dia(272, 142, 6) + dia(296, 142, 6) + '</g>');
+  o.push('<g class="pv sets">' + cap(182, 200, "State set Sᵢ") + cap(274, 200, "Predicate set Pᵢ") + '</g>');
+  o.push(tbl("t1", 326, 78, [30, 128], [["sᵢ,ₜ", "condition"], ["b", "p₁"], ["o", "p₂ ∧ ¬p₃ ∧ p₄"], ["", "…"]], 2));
+  o.push(tbl("t2", 498, 78, [30, 44, 44, 44], [["sᵢ,ₜ", "σ = T", "σ = F", "σ = ⊥"], ["b", "o", "b", "g"], ["o", "r", "n", "g"], ["", "…", "…", "…"]], 2, [2, 1]));
+  o.push(tbl("t3", 674, 78, [30, 104], [["sᵢ,ₜ", "Vᵢ,ₜ"], ["b", "{d₁, d₂}"], ["r", "{d₁, d₂, d₄}"], ["", "…"]], 2));
+  o.push('<g class="pv t1">' + cap(405, 200, "Condition table Cᵢ") + '</g><g class="pv t2">' + cap(579, 200, "Transition table Nᵢ") + '</g><g class="pv t3">' + cap(741, 200, "Intervention table Vᵢ") + '</g>');
+  o.push('<g class="pv cost"><text class="lbl" x="912" y="52" text-anchor="middle">Cost(d)</text></g>' + tbl("cost", 856, 60, [84, 28], [["pre-action", ""], ["d₁", "4"], ["d₂", "1"], ["d₃", "2"], ["d₄", "3"], ["post-action", ""], ["d₅", "0"]], 2));
+  o.push('<path d="M20,240 H980" style="stroke:var(--arrow);stroke-dasharray:5 5;opacity:.6"/>');
+
+  // ---- (b) policy-state guarding ----
+  o.push('<text class="zt" x="20" y="262">(b) Policy-state guarding · at decision point t</text>');
+  o.push('<g class="pv pop2 qin"><rect class="box" x="20" y="286" width="172" height="170" rx="8"/>' + ["Task instruction x", "Agent action aₜ", "Observation oₜ", "History hₜ"].map((t, i) => '<rect class="tq" x="30" y="' + (298 + i * 38) + '" width="152" height="30" rx="5"/><text class="tt" x="106" y="' + (318 + i * 38) + '" text-anchor="middle">' + t + '</text>').join("") + '</g>' + '<g class="pv qin">' + cap(106, 480, "Input at") + cap(106, 496, "decision point t") + '</g>');
+  o.push(ar("a-in", "M194,371 H224") + ar("a-down", "M209,224 V363", ' style="stroke-dasharray:4 4"'));
+  o.push('<g class="pv rr"><text class="it" x="262" y="300" text-anchor="middle">Top-k relevant</text><rect class="grp" x="230" y="308" width="64" height="86" rx="6"/></g>');
+  [["r₃", 318, "rr"], ["r₂", 358, "rr"], ["r₁", 404, "rr0"], ["r₄", 438, "rr0"]].forEach(r => o.push('<g class="pv pop2 ' + r[2] + '"><rect class="tl2" x="240" y="' + r[1] + '" width="44" height="26" rx="5"' + (r[2] === "rr0" ? ' style="opacity:.45"' : "") + '/><text class="tt" x="262" y="' + (r[1] + 18) + '" text-anchor="middle">' + r[0] + '</text></g>'));
+  o.push('<g class="pv rr">' + cap(262, 480, "Rule") + cap(262, 496, "routing") + '</g>');
+  o.push(ar("a-g2", "M300,371 H326", ' style="stroke-width:3"'));
+  o.push('<g class="pv cardb"><rect class="box" x="346" y="276" width="490" height="180" rx="10"/><rect class="box" x="341" y="281" width="490" height="180" rx="10"/><rect class="box" x="336" y="286" width="490" height="180" rx="10"/><text class="it" x="348" y="306">For rule r₃ (current state s₃,ₜ = <tspan style="fill:var(--wait);font-style:normal">●</tspan>)</text></g>');
+  [["p₂", 336], ["p₃", 381], ["p₄", 426]].forEach(p => o.push('<g class="pv pop2 dia">' + dia(372, p[1], 12, p[0]) + '</g><path class="ar pv dia" d="M392,' + p[1] + ' H412"/>'));
+  o.push('<g class="pv dia"><rect class="box llm" x="414" y="318" width="34" height="128" rx="6" style="fill:color-mix(in srgb,var(--loc) 14%,var(--panel));stroke:var(--loc)"/><text class="lbl" x="431" y="382" text-anchor="middle" transform="rotate(90 431 382)" dy="5">LLM</text></g>');
+  [["T", 336, "ok"], ["F", 381, "bad"], ["T", 426, "ok"]].forEach(v => o.push('<path class="ar pv ev" d="M450,' + v[1] + ' H468" marker-end="url(#ah)"/><text class="pv ev" x="482" y="' + (v[1] + 6) + '" text-anchor="middle" style="font-size:16px;font-weight:600;fill:var(--' + v[2] + ')">' + v[0] + '</text>'));
+  o.push(cap(416, 480, "Evidence").replace('class="capt"', 'class="capt pv dia"') + cap(416, 496, "grounding").replace('class="capt"', 'class="capt pv dia"'));
+  o.push(ar("a-g3", "M498,381 H520", ' style="stroke-width:3"'));
+  o.push('<g class="pv lp0">' + circ(597, 326, "o", 12) + '<rect class="box sig" x="526" y="367" width="142" height="28" rx="3"/><text class="tt" x="597" y="386" text-anchor="middle">σ = p₂ ∧ ¬p₃ ∧ p₄</text><path class="ar" d="M597,339 V366"/></g>');
+  o.push('<path class="ar pv lp" d="M597,396 V421" marker-end="url(#ah)"/><g class="pv pop2 lp">' + circ(597, 436, "r", 12) + '</g>');
+  o.push(cap(597, 480, "Lifecycle").replace('class="capt"', 'class="capt pv lp0"') + cap(597, 496, "propagation").replace('class="capt"', 'class="capt pv lp0"'));
+  o.push(ar("a-look", "M770,284 V226", ' style="stroke:var(--ok);opacity:1"'));
+  o.push(ar("a-g4", "M676,381 H698", ' style="stroke-width:3"'));
+  [["d₁", 322], ["d₂", 367], ["d₄", 412]].forEach(d => o.push('<g class="pv pop2 ds"><rect class="tok2" x="716" y="' + d[1] + '" width="38" height="30" rx="6"' + (d[0] === "d₂" ? "" : ' style="stroke:none;opacity:.6"') + '/><text class="tt" x="735" y="' + (d[1] + 20) + '" text-anchor="middle">' + d[0] + '</text></g>'));
+  o.push('<rect class="pv pick" x="712" y="363" width="46" height="38" rx="8" style="fill:none;stroke:var(--ok);stroke-width:2.5"/>');
+  o.push(cap(735, 480, "Intervention").replace('class="capt"', 'class="capt pv ds"') + cap(735, 496, "resolution").replace('class="capt"', 'class="capt pv ds"'));
+  o.push(ar("a-out", "M760,382 H872"));
+  o.push('<g class="pv pop2 out"><rect class="grp" x="868" y="340" width="96" height="84" rx="6"/><rect class="tok2" x="904" y="352" width="38" height="30" rx="6"/><rect class="tok2" x="892" y="360" width="38" height="30" rx="6"/><rect class="tok2" x="880" y="368" width="38" height="30" rx="6"/><text class="tt" x="899" y="388" text-anchor="middle">d₂</text></g>');
+  o.push('<g class="pv out">' + cap(916, 480, "Output at") + cap(916, 496, "decision point t") + '</g>');
+  o.push('<text class="pv loopt" x="581" y="528" text-anchor="middle">every routed rule runs this loop; rule states persist to decision point t + 1</text>');
+  o.push('</svg>');
+  return o.join("");
+}
+const P_STAGES = [
+  async x => {
+    if (!x.fast) detail("a long natural-language policy");
+    pon(".pol"); await x.sl(900);
+    await x.live(".a-c1", 900); pon(".carda");
+    if (!x.fast) detail("each rule gets states and predicates");
+    pon(".sets"); await x.sl(1300);
+    if (!x.fast) detail("condition, transition and intervention tables");
+    pon(".t1"); await x.sl(900); pon(".t2"); await x.sl(900); pon(".t3"); await x.sl(900);
+    if (!x.fast) detail("a shared cost per intervention");
+    pon(".cost"); await x.sl(900);
+  },
+  async x => {
+    if (!x.fast) detail("what the agent is about to do, or just did");
+    pon(".qin"); await x.sl(900);
+    await x.live(".a-down", 900); await x.live(".a-in", 700);
+    if (!x.fast) detail("top-k relevant rules, plus unresolved ones");
+    pon(".rr0"); pon(".rr"); await x.sl(1400);
+  },
+  async x => {
+    await x.live(".a-g2", 800); pon(".cardb");
+    if (!x.fast) { detail("the LLM judges each predicate"); }
+    pon(".dia"); await x.sl(700); pcls(".llm", "hot"); await x.sl(1200); pon(".ev"); await x.sl(1100); pcls(".llm", "hot", false);
+  },
+  async x => {
+    await x.live(".a-g3", 800); pon(".lp0");
+    if (!x.fast) detail("look up the condition of the current state");
+    await x.live(".a-look", 900); pon(".hl-t1"); await x.sl(1000);
+    if (!x.fast) { detail("σ = T, so the transition table gives the next state"); pcls(".sig", "hot"); }
+    pon(".hl-t2"); await x.sl(1100); pon(".lp"); await x.sl(1000); pcls(".sig", "hot", false);
+  },
+  async x => {
+    await x.live(".a-g4", 800);
+    if (!x.fast) detail("interventions admitted in the new state");
+    pon(".hl-t3"); pon(".ds"); await x.sl(1300);
+    if (!x.fast) detail("d₂ has the lowest cost");
+    pon(".hl-cost"); await x.sl(700); pon(".pick"); await x.sl(900);
+    await x.live(".a-out", 900); pon(".out"); pon(".loopt");
+    detail("one intervention per routed rule");
+  }
+];
+function playerUI(){
+  $("pprev").disabled = pStage === 0; $("ppause").disabled = !pBusy; $("ppause").textContent = pPaused ? "Resume" : "Pause";
+  const lastSt = pStage === P_STAGES.length - 1;
+  $("pnext").textContent = lastSt ? "Start over" : "Next stage →";
+  $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
+}
+async function runFrom(k){
+  const my = ++run; pPaused = false;
+  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
+  const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
+  const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
+  try {
+    boxEl.classList.add("instant");
+    for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    for (let j = k; j < P_STAGES.length; j++) {
+      pStage = j; pBusy = true; setStep(j, ""); playerUI();
+      await wait(350);
+      await P_STAGES[j](slow);
+      pBusy = false; playerUI();
+      if (!pAuto || j === P_STAGES.length - 1) break;
+      await wait(1500);
+    }
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+async function pipeFinal(){
+  ++run; $("pipe").innerHTML = pipeSVG();
+  const fast = { fast: true, sl: async () => {}, live: async () => {} };
+  for (const st of P_STAGES) await st(fast);
+  pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, ""); playerUI();
+}
+$("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
+$("pagain").addEventListener("click", () => runFrom(pStage));
+$("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
+$("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
+$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
+$("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
+
+/* ---------- navigation ---------- */
+const HASH = { run: "run", res: "results", bench: "benchmark", pipe: "pipeline" };
+function openTab(t, push){
+  if (!HASH[t]) t = "run";
+  tab = t; document.body.dataset.view = t;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  $("steps").className = "steps" + (t === "pipe" ? " click" : "");
+  setTexts(t);
+  $("replay").style.display = t === "run" ? "" : "none";
+  if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
+  start();
+}
+function start(){
+  if (tab === "run") { applyEnd(-1); playRun(0); }
+  else if (tab === "res") playRes();
+  else if (tab === "bench") playBench();
+  else reduced ? pipeFinal() : runFrom(0);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab, true)));
+$("pipebtn").addEventListener("click", () => openTab("pipe", true));
+$("replay").addEventListener("click", start);
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const themeLabel = () => { $("theme").textContent = isDark() ? "Light theme" : "Dark theme"; };
+$("theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; themeLabel(); });
+const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "run";
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
+themeLabel(); buildScene();
+openTab(fromHash());
+</script>
+<script>
+// Opened from disk or a local server: point the cross-page links at the local files instead of the hosted pages.
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  document.querySelectorAll("a[data-local]").forEach(a => { a.href = a.dataset.local; if (a.dataset.same) a.removeAttribute("target"); });
+}
+</script>
+</body>
+</html>

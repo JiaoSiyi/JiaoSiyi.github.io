@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFIMat interactive matting demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* EB Garamond lacks subscript digits and letters: draw just those from a system serif. */
+@font-face{font-family:"SubFix";src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Georgia");unicode-range:U+1D62-1D6A,U+2080-209C}
+/* EB Garamond has a small x-height: scale running text up so small UI text stays readable. */
+body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
+h1,h2{font-size-adjust:none}
+.tabs button{white-space:nowrap;font-size-adjust:.43}
+/* Layout idea: a narrow reading column on the left explains the current view; the rest is one stage that shows the click-to-matte example, the result charts, the dataset samples or the animated pipeline. */
+:root{
+  color-scheme: light;
+  --bg:#eef0f4; --panel:#ffffff; --line:#d5d9e3; --text:#1a1c2b; --muted:#5c6078;
+  --acc:#0f8a6d; --loc:#2f6fd6; --warm:#c9601c; --click:#e5322d;
+  --field:#f4f5f8; --arrow:#8a8fa8; --dot:rgba(40,46,90,.10); --fade:238,240,244;
+  --garamond:"SubFix","EB Garamond",Garamond,"Times New Roman",serif;
+  --display:var(--garamond);
+  --body:var(--garamond);
+  --mono:var(--garamond);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#5fd0b0; --loc:#7fb0f7; --warm:#f2a06a; --click:#ff6b62;
+  --field:#11131b; --arrow:#8f93ad; --dot:rgba(255,255,255,.055); --fade:15,16,23;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(300px,360px) 1fr;height:100%}
+
+/* ---------- side column ---------- */
+.side{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px 22px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.eyebrow{margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{margin:0;font-family:var(--display);font-weight:400;font-size:44px;line-height:1;text-wrap:balance}
+h1 em{color:var(--acc)}
+.lede{margin:12px 0 0;color:var(--muted);max-width:36ch}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pipebtn{width:100%;margin-top:-10px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
+.pipebtn:hover{color:var(--text);border-color:var(--acc)}
+.pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.about{margin:0;color:var(--muted);font-size:13.5px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;column-gap:8px;padding:8px;border-radius:8px;color:var(--muted);opacity:.6;transition:background .3s,color .3s,opacity .3s}
+.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:11px;padding-top:3px}
+.steps li strong{display:block;font-weight:600;font-size:14px;color:inherit}
+.steps li span{grid-column:2;font-size:12.5px;line-height:1.45;display:none}
+.steps li.done{opacity:.95}
+.steps li.done::before{content:"✓";color:var(--acc)}
+.steps li.active{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.steps li.active::before{color:var(--acc)}
+.steps li.active span{display:block;color:var(--muted)}
+.steps.open li{opacity:1;color:var(--text)}
+.steps.open li span{display:block;color:var(--muted)}
+.steps.click li{cursor:pointer}
+.steps.click li:hover{opacity:1;color:var(--text)}
+.controls{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:8px;padding:7px 13px;font-weight:500;font-size:13px;transition:background .2s}
+.btn:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.btn.ghost{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);background:var(--field)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.pulse{animation:pulse 1.4s ease-in-out infinite}
+
+/* ---------- stage ---------- */
+.stage{position:relative;overflow:hidden;min-height:0;
+  background:radial-gradient(60% 55% at 50% 48%,color-mix(in srgb,var(--acc) 9%,transparent),transparent 70%),
+             radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.5px) 0 0/26px 26px,var(--bg)}
+.hud{position:absolute;left:24px;top:20px;right:24px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;pointer-events:none;z-index:3}
+.hud h2{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1.1}
+.hud p{margin:0;font-family:var(--mono);font-size:12px;color:var(--acc);text-align:right;min-height:1.5em}
+.view{position:absolute;inset:0;display:none}
+.bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(var(--fade),.96) 60%,transparent);z-index:3}
+.cap{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chk{font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.chk input{accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--text)}
+
+/* 1. click to matte */
+body[data-view="mat"] .v-mat{display:grid}
+.v-mat{place-items:center;padding:78px 24px 118px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:min(100%,calc((100vh - 290px)*3.05))}
+.pane{position:relative;aspect-ratio:3/2;border-radius:10px;overflow:hidden;background:#000;outline:1px solid var(--line);box-shadow:0 24px 60px -30px rgba(20,24,60,.6)}
+.pane img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pane .lab{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:6px;background:rgba(15,16,23,.74);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.05em;z-index:2}
+#hl{opacity:0;transition:opacity .8s;mix-blend-mode:screen}
+#hl.on{opacity:1}
+.ring{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2.5px solid #fff;opacity:0;pointer-events:none}
+.ring.go{animation:ring 1.1s ease-out 2}
+#paneimg{cursor:crosshair}
+.mark{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff4b3e;border:2.5px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.5);opacity:0;pointer-events:none;z-index:1}
+.mark.on{opacity:1}
+#dots{position:absolute;inset:0;opacity:0;transition:opacity .5s;pointer-events:none}
+#dots.on{opacity:1}
+#dots.on .dot{pointer-events:auto}
+.dot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(255,255,255,.28);box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer;animation:dotp 1.8s ease-in-out infinite}
+@keyframes dotp{50%{transform:scale(1.25);background:rgba(255,255,255,.5)}}
+.cursor{position:absolute;width:26px;height:30px;margin:-2px 0 0 -4px;opacity:0;transition:opacity .4s;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5));pointer-events:none;z-index:2}
+.cursor.on{opacity:1}
+.cursor.down{transform:scale(.86)}
+#matte{clip-path:inset(0 0 100% 0)}
+#matte.on{clip-path:inset(0);transition:clip-path 1.3s cubic-bezier(.3,.7,.2,1)}
+#matte.now{clip-path:inset(0)}
+.scanl{position:absolute;left:0;right:0;height:3px;top:0;background:var(--acc);box-shadow:0 0 14px 3px var(--acc);opacity:0}
+.scanl.go{animation:scanl 1.3s cubic-bezier(.3,.7,.2,1)}
+.thumbs{display:flex;gap:6px}
+.thumbs button{width:74px;aspect-ratio:289/193;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;background:none;opacity:.6;transition:opacity .2s,border-color .2s}
+.thumbs button img{width:100%;height:100%;display:block;object-fit:cover}
+.thumbs button:hover{opacity:1}
+.thumbs button[aria-pressed="true"]{opacity:1;border-color:var(--acc)}
+.rowb{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+
+/* 2 and 3. charts and galleries */
+body[data-view="res"] .v-res,body[data-view="data"] .v-data{display:block}
+.v-res,.v-data{padding:78px 24px 30px;overflow-y:auto}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:1040px;margin:0 auto}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0}
+.chart.wide{grid-column:1/-1}
+.chart h3{margin:0;font-size:14px;font-weight:600}
+.chart .sub{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.chart img{display:block;width:100%;border-radius:6px;background:#fff}
+.bar{display:grid;grid-template-columns:132px 1fr 50px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0;color:var(--muted)}
+.bar .t{height:14px;border-radius:3px;background:var(--field);overflow:hidden}
+.bar .t i{display:block;height:100%;width:0;border-radius:3px;background:color-mix(in srgb,var(--muted) 55%,var(--panel));transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.bar b{font-family:var(--mono);font-weight:500;text-align:right;color:var(--text)}
+.bar.us{color:var(--text);font-weight:500}
+.bar.us .t i{background:var(--acc)}
+.gal{display:grid;gap:8px}
+.gal.two{grid-template-columns:1fr 1fr}
+.gal.three{grid-template-columns:1fr 1fr 1fr}
+.gal img{aspect-ratio:4/3;object-fit:cover}
+.gal.three img{aspect-ratio:1}
+.fine{max-width:1040px;margin:14px auto 0;font-size:12px;color:var(--muted)}
+
+/* 4. pipeline */
+body[data-view="pipe"] .v-pipe{display:block}
+.pipe{position:absolute;left:0;right:0;top:84px;bottom:66px;overflow:auto;padding:0 20px}
+.pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:420px}
+.pipe.instant *{transition:none !important;animation:none !important}
+.pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
+.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .lbl{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:500}
+.pipe .tt{fill:var(--text);font-size:12px}
+.pv{opacity:0;transition:opacity .5s}
+.pv.on{opacity:1}
+.pop2{transform-box:fill-box;transform-origin:center}
+.pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
+.box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
+.zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
+.grp{fill:none;stroke:var(--arrow);stroke-dasharray:4 3;stroke-width:1.2}
+.ar{fill:none;stroke:var(--arrow);stroke-width:1.5;opacity:.55;transition:opacity .3s,stroke .3s}
+.ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
+.tg{fill:color-mix(in srgb,var(--acc) 28%,var(--panel));stroke:var(--acc);stroke-width:1.5}
+.tl2{fill:color-mix(in srgb,var(--loc) 22%,var(--panel));stroke:var(--loc);stroke-width:1.5}
+.tv{fill:color-mix(in srgb,var(--vid) 40%,var(--panel));stroke:var(--vid);stroke-width:1.2}
+.ta{fill:color-mix(in srgb,var(--aud) 40%,var(--panel));stroke:var(--aud);stroke-width:1.2}
+.tq{fill:var(--field);stroke:var(--arrow);stroke-width:1.2}
+.ts{fill:var(--panel);stroke:var(--text);stroke-width:1.5}
+.te{fill:var(--field);stroke:var(--muted);stroke-width:1.2}
+@keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
+@keyframes dash{to{stroke-dashoffset:-10}}
+@keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 26%,transparent);background:color-mix(in srgb,var(--acc) 34%,transparent)}}
+.tw{fill:color-mix(in srgb,var(--warm) 22%,var(--panel));stroke:var(--warm);stroke-width:1.5}
+.tm{fill:color-mix(in srgb,var(--acc) 20%,var(--panel));stroke:var(--acc);stroke-width:1.5}
+@keyframes ring{0%{opacity:.95;transform:scale(.4)}100%{opacity:0;transform:scale(1.7)}}
+@keyframes scanl{0%{top:0;opacity:1}90%{opacity:1}100%{top:100%;opacity:0}}
+
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;gap:16px;height:auto;padding-bottom:22px}
+  .side{display:contents}
+  .side > *{margin:0 18px}
+  .side header{order:1;margin-top:20px}
+  h1{font-size:38px}
+  .lede{display:none}
+  .tabs{order:2}
+  .pipebtn{order:2;width:auto;margin-top:-8px !important}
+  .stage{order:3;height:78vh;min-height:560px;border-block:1px solid var(--line)}
+  .about{order:4}.steps{order:5}.controls{order:6;margin-top:0}
+  .hud{left:16px;right:16px;top:14px}
+  .hud h2{font-size:24px}
+  .hud p{display:none}
+  .bottom{padding:10px 16px 14px}
+  .v-mat{padding:56px 12px 190px}
+  .pair{grid-template-columns:1fr;width:min(100%,calc((78vh - 270px)*.75))}
+  .thumbs button{width:56px}
+  .v-res,.v-data{padding:56px 12px 20px}
+  .pipe{bottom:104px;padding:0 12px;top:56px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+/* Larger description text in the side column. */
+.side .lede{font-size:17.5px;line-height:1.5}
+.about{font-size:15.5px;line-height:1.5}
+.steps li::before{font-size:12.5px}
+.steps li strong{font-size:16px}
+.steps li span{font-size:14.5px;line-height:1.5}
+.hud p{font-size:14px}
+.prompt{font-size:14px}
+.home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
+.home:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body data-view="mat">
+<main class="app">
+  <aside class="side">
+    <header>
+      <a class="home" href="../"><span aria-hidden="true">←</span> Home</a>
+      <p class="eyebrow">ACCV 2024 · DFIMat</p>
+      <h1>DFI<em>Mat</em></h1>
+      <p class="lede">DFIMat extracts the alpha matte of one chosen person in a group photo. Users select the person with text, clicks, scribbles or boxes, and refine the result over several rounds.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" data-tab="mat" aria-selected="true">Click to matte</button>
+      <button role="tab" data-tab="res" aria-selected="false">Inputs and results</button>
+      <button role="tab" data-tab="data" aria-selected="false">SMPMat data</button>
+    </div>
+    <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+
+    <p class="about" id="about"></p>
+    <ol class="steps" id="steps"></ol>
+
+    <div class="controls">
+      <div class="row">
+        <button class="btn" id="replay" type="button">Replay</button>
+        <button class="btn ghost" id="theme" type="button">Dark theme</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="Demo stage">
+    <div class="hud"><h2 id="hudtitle"></h2><p id="huddetail"></p></div>
+
+    <div class="view v-mat">
+      <div class="pair">
+        <div class="pane" id="paneimg">
+          <img id="src" alt="">
+          <img id="hl" alt="">
+          <span class="lab">Image + click</span>
+          <span class="mark" id="mark"></span>
+          <span class="ring" id="ring"></span>
+          <span id="dots"></span>
+          <svg class="cursor" id="cursor" viewBox="0 0 26 30" aria-hidden="true"><path d="M4 2 L4 24 L10 18.5 L14.2 28 L18 26.3 L13.9 17 L22 17 Z" fill="#fff" stroke="#1a1c2b" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="pane">
+          <img id="matte" alt="Predicted alpha matte">
+          <span class="lab" id="mlab">DFIMat</span>
+          <span class="scanl" id="scanl"></span>
+        </div>
+      </div>
+      <div class="bottom">
+        <div class="rowb"><span class="cap">Example</span><span class="thumbs" id="thumbs"></span></div>
+        <p class="cap" style="margin:0">Click a person in the photo. The white dots mark the people a matte is available for.</p>
+      </div>
+    </div>
+
+    <div class="view v-res"><div class="charts" id="charts"></div><p class="fine">SAD is the sum of absolute differences between the predicted and the true matte. All numbers are from the paper, on the SMPMat validation set unless a chart says otherwise.</p></div>
+
+    <div class="view v-data"><div class="charts" id="gallery"></div><p class="fine">Images are samples shown in the paper and its slides.</p></div>
+
+    <div class="view v-pipe">
+      <div class="pipe" id="pipe"></div>
+      <div class="bottom">
+        <span class="cap" id="pcount" style="color:var(--acc)">Stage 1 of 5</span>
+        <button class="btn ghost" id="pprev" type="button">← Previous</button>
+        <button class="btn ghost" id="ppause" type="button">Pause</button>
+        <button class="btn ghost" id="pagain" type="button">Replay stage</button>
+        <button class="btn" id="pnext" type="button">Next stage →</button>
+        <label class="chk" style="margin-left:auto"><input type="checkbox" id="pauto"> Play all stages in a row</label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let run = 0, tab = "mat";
+class Cancel extends Error {}
+const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run ? res() : rej(new Cancel()), ms));
+
+/* ---------- content ---------- */
+const VIEWS = {
+  mat: {
+    title: "Click to matte",
+    about: "Group photos where people stand close together. The red dot marks the click, and every matte shown is a real DFIMat output.",
+    steps: [
+      ["The user points at a person", "One click here. DFIMat also takes scribbles, boxes and text, in any combination and over several rounds."],
+      ["ISCN finds the instance", "The interactive semantic capture network reads the scene and the input together and outputs a mask of the person that was meant."],
+      ["MRN refines the matte", "The matting refinement network takes the image and that mask and predicts the soft alpha matte, including hair and thin edges."],
+      ["Try another person", "Click someone else in the photo, or switch to another photo below. Each click returns only that person, even where people overlap."]
+    ]
+  },
+  res: {
+    title: "Inputs and results",
+    about: "Each input type suits a different situation, and combining them gives the best matte.",
+    steps: [
+      ["Box first, then scribbles", "A box locates the person well in round one. Scribbles are best for fixing local details afterwards. Text alone is the least efficient."],
+      ["Mixing input types helps", "Training on mixed inputs improves every single input type, and mixing them at inference gives the best matte."],
+      ["Decoupling helps", "Splitting localization from matting, in the network and in training, lowers both the number of clicks needed and the matting error."]
+    ]
+  },
+  data: {
+    title: "SMPMat dataset",
+    about: "Multi-person matting had almost no training data. DFIMat builds SMPMat by generating scenes with a diffusion model and reading each person’s matte from it.",
+    steps: [
+      ["The old recipe", "Cut-out portraits pasted onto a background. Positions are random and lighting, sharpness and resolution do not match."],
+      ["Generate, then read out the matte", "A text-to-image diffusion model generates the scene. A small interpreter, trained on 400 labeled images, reads each person's matte from the diffusion model's features and attention maps."],
+      ["Better training data", "Three different matting models all get better on real images when trained on data made this way."]
+    ]
+  },
+  pipe: {
+    title: "Pipeline",
+    about: "How DFIMat works, shown one stage at a time. Click a stage to jump to it.",
+    steps: [
+      ["Inputs", "An image and whatever the user gives: text, clicks, scribbles or boxes, alone or mixed."],
+      ["One shared space", "A text encoder turns text into text prompts. A visual sampler picks image features at the clicked, scribbled or boxed locations as visual prompts. Prompts and image features meet in a joint image-text space."],
+      ["Decode the target", "A decoder with object, text and visual queries lets prompts and image features interact, then predicts the class and the instance mask M."],
+      ["Reason across rounds", "On the next input, the contrastive reasoning module compares it with the previous prediction and marks each pixel: no conflict, should be foreground, or should be background. This conflict map is fed back to the decoder."],
+      ["Refine the matte", "MRN takes the image and the mask. A transformer branch keeps the global picture, a CNN branch keeps local detail, and progressive fusion with refinement modules outputs the alpha matte."]
+    ]
+  }
+};
+function setTexts(key){
+  const v = VIEWS[key];
+  $("about").textContent = v.about;
+  $("steps").innerHTML = "";
+  v.steps.forEach(([a, b]) => {
+    const li = document.createElement("li"), s = document.createElement("strong"), d = document.createElement("span");
+    s.textContent = a; d.textContent = b; li.append(s, d); $("steps").appendChild(li);
+  });
+  $("hudtitle").textContent = v.title; $("huddetail").textContent = "";
+}
+function setStep(k, text, keepTitle){
+  [...$("steps").children].forEach((li, i) => { li.classList.toggle("active", i === k); li.classList.toggle("done", i < k); });
+  const cur = $("steps").children[k];
+  if (cur && !keepTitle) $("hudtitle").textContent = cur.querySelector("strong").textContent;
+  if (text !== undefined) $("huddetail").textContent = text;
+}
+const detail = t => { $("huddetail").textContent = t; };
+
+/* ---------- 1. click to matte ---------- */
+// Each example: the photo, how many people have a matte, and a point inside each of them (fractions of width and height).
+const EX = [
+  { id: "g", alt: "Four students in a school yard", pts: [[0.4688, 0.7075], [0.2125, 0.6415], [0.2, 0.2642], [0.825, 0.7075]] },
+  { id: "b", alt: "Five men standing close together in front of a dark wooden wall", pts: [[0.755, 0.2879]] },
+  { id: "k", alt: "Three boys on a playground", pts: [[0.735, 0.4737]] }
+];
+let ex = 0, inst = 0, hit = [];
+function buildMat(){
+  $("thumbs").innerHTML = "";
+  EX.forEach((e, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-pressed", i === ex); b.setAttribute("aria-label", "Example " + (i + 1));
+    b.innerHTML = '<img alt="" src="img/n' + e.id + '_t.webp">'; b.addEventListener("click", () => { ex = i; start(); }); $("thumbs").appendChild(b);
+  });
+  $("dots").innerHTML = "";
+  EX[ex].pts.forEach((pt, i) => {
+    const d = document.createElement("button"); d.type = "button"; d.className = "dot"; d.style.left = pt[0] * 100 + "%"; d.style.top = pt[1] * 100 + "%";
+    d.setAttribute("aria-label", "Select person " + (i + 1)); d.addEventListener("click", ev => { ev.stopPropagation(); pick(i, pt); }); $("dots").appendChild(d);
+  });
+}
+// Small copies of the mattes, used to tell which person a click landed on.
+function loadHit(){
+  const e = EX[ex], mine = ex; hit = [];
+  e.pts.forEach((_, i) => { const im = new Image(); im.onload = () => {
+    if (mine !== ex) return;
+    const c = document.createElement("canvas"); c.width = 150; c.height = 100; const g = c.getContext("2d"); g.drawImage(im, 0, 0, 150, 100);
+    try { hit[i] = g.getImageData(0, 0, 150, 100).data; } catch (err) { hit[i] = null; }
+  }; im.src = "img/n" + e.id + "_m" + i + ".webp"; });
+}
+function whoAt(fx, fy){
+  const x = clamp(Math.floor(fx * 150), 0, 149), y = clamp(Math.floor(fy * 100), 0, 99); let best = -1, bv = 110;
+  hit.forEach((d, i) => { if (d && d[(y * 150 + x) * 4] > bv) { bv = d[(y * 150 + x) * 4]; best = i; } });
+  return best;
+}
+function setInst(i){ inst = i; const e = EX[ex]; $("hl").src = "img/n" + e.id + "_h" + i + ".webp"; $("matte").src = "img/n" + e.id + "_m" + i + ".webp"; }
+function placeRing(pt){ $("ring").style.left = pt[0] * 100 + "%"; $("ring").style.top = pt[1] * 100 + "%"; $("mark").style.left = pt[0] * 100 + "%"; $("mark").style.top = pt[1] * 100 + "%"; }
+function showFinal(){
+  $("matte").className = "now"; $("hl").classList.add("on"); $("cursor").classList.remove("on"); $("mark").classList.add("on"); $("dots").classList.add("on");
+  setStep(3, EX[ex].pts.length > 1 ? "click another person" : "one matte for this photo");
+}
+// The reveal after a click: ring, highlighted instance, then the matte wipes in.
+async function reveal(i, pt, my){
+  const ring = $("ring");
+  $("hl").classList.remove("on"); $("matte").className = ""; $("scanl").classList.remove("go"); ring.classList.remove("go"); $("dots").classList.remove("on");
+  setInst(i); placeRing(pt); $("mark").classList.add("on"); void ring.offsetWidth; ring.classList.add("go");
+  setStep(0, "a single click"); await sleep(900, my);
+  setStep(1, "which person was meant?"); $("hl").classList.add("on"); await sleep(1700, my);
+  setStep(2, "soft alpha matte"); $("cursor").classList.remove("on"); $("scanl").classList.add("go"); $("matte").classList.add("on"); await sleep(1900, my);
+  showFinal();
+}
+async function pick(i, pt){ const my = ++run; try { await reveal(i, pt, my); } catch (err) { if (!(err instanceof Cancel)) throw err; } }
+$("paneimg").addEventListener("click", ev => {
+  const r = $("paneimg").getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height, i = whoAt(fx, fy);
+  if (i < 0) { $("huddetail").textContent = "no matte was supplied for that spot"; return; }
+  pick(i, [fx, fy]);
+});
+async function playMat(){
+  const my = ++run, e = EX[ex]; buildMat(); loadHit();
+  $("src").src = "img/n" + e.id + ".webp"; $("src").alt = e.alt; setInst(0);
+  const cur = $("cursor"), pt = e.pts[0];
+  $("hl").classList.remove("on"); $("matte").className = ""; $("ring").classList.remove("go"); $("scanl").classList.remove("go"); $("mark").classList.remove("on"); $("dots").classList.remove("on");
+  placeRing(pt);
+  if (reduced) { showFinal(); $("steps").classList.add("open"); return; }
+  try {
+    setStep(0, "a single click");
+    const from = [clamp(pt[0] - 0.38, 0.04, 1), 0.94];
+    cur.style.left = from[0] * 100 + "%"; cur.style.top = from[1] * 100 + "%"; cur.classList.remove("down");
+    await sleep(600, my); cur.classList.add("on");
+    const t0 = performance.now();
+    for (;;) { const k = clamp((performance.now() - t0) / 1300, 0, 1), q = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2; cur.style.left = (from[0] + (pt[0] - from[0]) * q) * 100 + "%"; cur.style.top = (from[1] + (pt[1] - from[1]) * q) * 100 + "%"; if (k >= 1) break; await sleep(16, my); }
+    await sleep(250, my); cur.classList.add("down"); await sleep(220, my); cur.classList.remove("down");
+    await reveal(0, pt, my);
+  } catch (err) { if (!(err instanceof Cancel)) throw err; }
+}
+
+/* ---------- 2 and 3. charts and galleries ---------- */
+function barChart(c){
+  const el = document.createElement("section"); el.className = "chart";
+  const h = document.createElement("h3"); h.textContent = c.h; const s = document.createElement("p"); s.className = "sub"; s.textContent = c.s; el.append(h, s);
+  const max = Math.max(...c.rows.map(r => r[1]));
+  c.rows.forEach(r => {
+    const b = document.createElement("div"); b.className = "bar" + (r[2] ? " us" : "");
+    b.innerHTML = "<span></span><span class='t'><i></i></span><b></b>"; b.children[0].textContent = r[0]; b.children[2].textContent = r[1].toFixed(2);
+    el.appendChild(b); const w = r[1] / max * 100 + "%";
+    if (reduced) b.querySelector("i").style.width = w; else requestAnimationFrame(() => requestAnimationFrame(() => { b.querySelector("i").style.width = w; }));
+  });
+  return el;
+}
+function figCard(title, sub, imgs, cls, alts){
+  const el = document.createElement("figure"); el.className = "chart wide";
+  const h = document.createElement("h3"); h.textContent = title; const s = document.createElement("p"); s.className = "sub"; s.textContent = sub; el.append(h, s);
+  const g = document.createElement("div"); g.className = "gal " + cls;
+  imgs.forEach((src, i) => { const im = document.createElement("img"); im.src = src; im.alt = alts[i]; im.loading = "lazy"; g.appendChild(im); });
+  el.appendChild(g); return el;
+}
+const RES = [
+  { h: "Matting error by input type", s: "DFIMat trained on mixed inputs · SAD, lower is better", rows: [["Text", 50.32], ["Box", 46.29], ["Click", 28.01], ["Scribble", 23.86], ["All types mixed", 22.89, 1]] },
+  { h: "Click input", s: "SAD, lower is better", rows: [["ActiveMatting", 36.56], ["DIIM", 33.49], ["MatAny", 30.49], ["InteractiveMatting", 30.47], ["DFIMat", 28.01, 1]] },
+  { h: "Scribble input", s: "SAD, lower is better", rows: [["UGDMatting", 30.95], ["FGI", 27.34], ["SmartScribbles", 26.59], ["MatAny", 26.37], ["DFIMat", 23.86, 1]] },
+  { h: "Decoupled design", s: "Ablation · SAD, lower is better", rows: [["Coupled network", 25.19], ["Coupled training", 23.62], ["DFIMat, decoupled", 22.89, 1]] },
+  { h: "Contrastive reasoning module", s: "Ablation · clicks needed to reach 90% IoU, lower is better", rows: [["Without CRM", 7.93], ["With CRM", 6.51, 1]] }
+];
+function playRes(){
+  ++run; const box = $("charts"); box.innerHTML = ""; $("steps").classList.add("open");
+  const f = figCard("Interaction rounds", "Figures 5 and 6 of the paper: error falls with every round, and a box followed by scribbles converges fastest.", ["img/rounds.webp"], "", ["Line charts of SAD and IoU over interaction rounds for different input types and methods"]);
+  f.querySelector("img").style.aspectRatio = "auto";
+  box.appendChild(f); RES.forEach(c => box.appendChild(barChart(c)));
+}
+function playData(){
+  ++run; const box = $("gallery"); box.innerHTML = ""; $("steps").classList.add("open");
+  box.appendChild(figCard("Earlier synthetic data", "Portrait cut-outs pasted onto a background (HIM2K-style synthesis).", ["img/old1.webp", "img/old2.webp"], "two", ["Synthetic image with pasted people in front of a snowy mountain", "Synthetic image with pasted people in front of red rocks"]));
+  box.appendChild(figCard("SMPMat", "Generated by a diffusion model. The matte ground truth is read out by the trained interpreter.", ["img/new1.webp", "img/new2.webp", "img/new3.webp"], "three", ["Generated image of two boys", "Generated image of three men", "Generated image of two children on a beach"]));
+  [["MG", 17.23, 12.48], ["MatteFormer", 19.74, 13.59], ["MRN", 15.82, 11.77]].forEach(r => box.appendChild(barChart({ h: r[0] + " trained on each dataset", s: "Tested on HIM2K natural images · SAD, lower is better", rows: [["Earlier synthesis", r[1]], ["SMPMat pipeline", r[2], 1]] })));
+}
+
+/* ---------- 4. pipeline walkthrough ---------- */
+const pq = sel => document.querySelectorAll("#pipe " + sel);
+const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
+const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
+let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
+function pipeSVG(){
+  const o = [];
+  const ar = (cls, d, dash) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"' + (dash ? ' style="stroke-dasharray:4 4"' : "") + '/>';
+  const box = (cls, x, y, w, h, t1, t2) => '<rect class="box ' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9"/>' +
+    (t2 ? '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 - 3) + '" text-anchor="middle">' + t1 + '</text><text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 14) + '" text-anchor="middle">' + t2 + '</text>'
+        : '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 5) + '" text-anchor="middle">' + t1 + '</text>');
+  const chip = (cls, kind, x, y, w, t) => '<g class="pv pop2 ' + cls + '"><rect class="' + kind + '" x="' + x + '" y="' + y + '" width="' + w + '" height="26" rx="5"/><text class="tt" x="' + (x + w/2) + '" y="' + (y + 17) + '" text-anchor="middle">' + t + '</text></g>';
+  const img = (cls, href, x, y, w, h, stroke) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid slice"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" style="fill:none;stroke-width:1.5;stroke:' + (stroke || "var(--line)") + '"/></g>';
+  o.push('<svg viewBox="0 0 1000 560" role="img" aria-label="Animated diagram of the DFIMat pipeline"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+  o.push('<text class="zt" x="30" y="22">ISCN · interactive semantic capture network</text><text class="zt" x="636" y="22">MRN · matting refinement network</text><path d="M612,10 V548" style="stroke:var(--arrow);stroke-dasharray:6 4;stroke-width:1.5"/>');
+  // inputs
+  o.push(chip("in", "tl2", 36, 508, 110, "text") + img("in", "img/ng.webp", 186, 492, 86, 56) + chip("in", "tw", 312, 508, 58, "click") + chip("in", "tw", 378, 508, 74, "scribble") + chip("in", "tw", 460, 508, 50, "box"));
+  // encoders
+  o.push(ar("a-enc", "M91,506 V470") + ar("a-enc", "M229,490 V470") + ar("a-enc", "M341,506 L390,470") + ar("a-enc", "M415,506 V470") + ar("a-enc", "M485,506 L440,470"));
+  o.push(box("enc", 30, 424, 122, 44, "Text encoder") + box("enc", 168, 424, 122, 44, "Image encoder") + box("enc", 340, 424, 150, 44, "Visual sampler") + ar("a-vs", "M292,446 H336"));
+  // joint space
+  o.push(ar("a-sp", "M91,422 V392") + ar("a-sp", "M229,422 V392") + ar("a-sp", "M415,422 V392"));
+  o.push('<rect class="box space" x="30" y="326" width="460" height="64" rx="12"/><text class="lbl" x="260" y="349" text-anchor="middle">Joint image-text space</text>');
+  o.push(chip("pr", "tl2", 52, 356, 122, "text prompts Pₜ") + chip("pr", "tm", 196, 356, 128, "image feature Fᵥ") + chip("pr", "tw", 346, 356, 124, "visual prompts Pᵥ"));
+  // decoder + heads
+  o.push(ar("a-dec", "M260,324 V296") + box("dec", 30, 250, 460, 44, "Decoder · object, text and visual queries"));
+  o.push(ar("a-hd", "M130,248 V214") + ar("a-hd", "M370,248 V214") + box("hd", 60, 168, 140, 44, "Class C") + box("hd", 300, 168, 140, 44, "Mask M"));
+  o.push(ar("a-m", "M370,166 V132") + img("mask", "img/p_mask.webp", 318, 54, 104, 70, "var(--acc)") + '<text class="pv mask" x="370" y="46" text-anchor="middle">model prediction</text>');
+  // contrastive reasoning
+  o.push(box("crm", 510, 250, 92, 140, "Contrastive", "reasoning"));
+  o.push(ar("a-c1", "M424,90 H556 V246", 1) + ar("a-c2", "M556,506 V394", 1) + ar("a-c3", "M508,272 H494", 1));
+  o.push(chip("nx", "tw", 520, 508, 72, "round 2"));
+  o.push('<g class="pv cf"><rect x="518" y="398" width="76" height="14" rx="3" style="fill:var(--field);stroke:var(--line)"/><rect x="544" y="398" width="16" height="14" style="fill:var(--acc)"/><rect x="568" y="398" width="12" height="14" style="fill:var(--click)"/><text x="556" y="426" text-anchor="middle" style="font-size:10px">conflict map</text></g>');
+  // MRN
+  o.push(img("mi", "img/ng.webp", 650, 54, 104, 70) + img("mi", "img/p_mask.webp", 800, 54, 104, 70, "var(--acc)") + '<g class="pv mi"><circle class="box" cx="777" cy="89" r="10"/><path d="M771,89 H783 M777,83 V95" style="stroke:var(--text);stroke-width:1.5"/></g>');
+  o.push(ar("a-pass", "M424,72 H490 V34 H852 V50"));
+  o.push(ar("a-br", "M720,128 V166") + ar("a-br", "M852,128 V166"));
+  o.push(box("gb", 640, 170, 160, 100, "Global branch", "transformer") + box("lb", 820, 170, 150, 100, "Local branch", "CNN"));
+  o.push(ar("a-fu", "M720,272 V306") + ar("a-fu", "M895,272 V306") + box("fu", 640, 310, 330, 48, "Progressive fusion · coarse to fine"));
+  o.push(ar("a-prm", "M720,360 V392") + box("prm", 640, 396, 160, 44, "Refinement, PRM"));
+  o.push(ar("a-out", "M802,418 H838") + img("out", "img/ng_m0.webp", 842, 384, 128, 86, "var(--acc)") + '<text class="pv out" x="906" y="490" text-anchor="middle">alpha matte</text>');
+  o.push('</svg>');
+  return o.join("");
+}
+const P_STAGES = [
+  async x => {
+    if (!x.fast) detail("image + text, click, scribble or box");
+    pon(".in"); await x.sl(1800);
+  },
+  async x => {
+    if (!x.fast) { detail("encode every input"); pcls(".enc", "hot"); }
+    await x.live(".a-enc", 1500); await x.live(".a-vs", 900); pcls(".enc", "hot", false);
+    if (!x.fast) { detail("prompts and image features in one space"); pcls(".space", "hot"); }
+    await x.live(".a-sp", 1200); pon(".pr"); await x.sl(1200); pcls(".space", "hot", false);
+  },
+  async x => {
+    if (!x.fast) { detail("queries interact with prompts and the image"); pcls(".dec", "hot"); }
+    await x.live(".a-dec", 1400); pcls(".dec", "hot", false);
+    if (!x.fast) { detail("class and instance mask"); pcls(".hd", "hot"); }
+    await x.live(".a-hd", 1100); pcls(".hd", "hot", false);
+    await x.live(".a-m", 800); pon(".mask"); await x.sl(900);
+  },
+  async x => {
+    if (!x.fast) detail("the user adds another input");
+    pon(".nx"); await x.sl(900);
+    if (!x.fast) { detail("compare it with the previous prediction"); pcls(".crm", "hot"); }
+    await x.live(".a-c1", 1300); await x.live(".a-c2", 1100);
+    pon(".cf"); if (!x.fast) detail("no conflict · should be foreground · should be background");
+    await x.sl(1500);
+    if (!x.fast) detail("feed the conflict map back to the decoder");
+    await x.live(".a-c3", 1300); pcls(".crm", "hot", false);
+  },
+  async x => {
+    if (!x.fast) detail("image ⊕ mask go to the second network");
+    await x.live(".a-pass", 1400); pon(".mi"); await x.sl(700);
+    if (!x.fast) { detail("global structure and local detail"); pcls(".gb", "hot"); pcls(".lb", "hot"); }
+    await x.live(".a-br", 1400); pcls(".gb", "hot", false); pcls(".lb", "hot", false);
+    if (!x.fast) { detail("fuse from low to high resolution"); pcls(".fu", "hot"); }
+    await x.live(".a-fu", 1300); pcls(".fu", "hot", false);
+    if (!x.fast) pcls(".prm", "hot");
+    await x.live(".a-prm", 900); await x.live(".a-out", 800); pcls(".prm", "hot", false);
+    pon(".out"); detail("alpha matte of the chosen person");
+  }
+];
+function playerUI(){
+  $("pprev").disabled = pStage === 0; $("ppause").disabled = !pBusy; $("ppause").textContent = pPaused ? "Resume" : "Pause";
+  const lastSt = pStage === P_STAGES.length - 1;
+  $("pnext").textContent = lastSt ? "Start over" : "Next stage →";
+  $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
+}
+async function runFrom(k){
+  const my = ++run; pPaused = false;
+  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
+  const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
+  const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
+  try {
+    boxEl.classList.add("instant");
+    for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    for (let j = k; j < P_STAGES.length; j++) {
+      pStage = j; pBusy = true; setStep(j, ""); playerUI();
+      await wait(350);
+      await P_STAGES[j](slow);
+      pBusy = false; playerUI();
+      if (!pAuto || j === P_STAGES.length - 1) break;
+      await wait(1500);
+    }
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+async function pipeFinal(){
+  ++run; $("pipe").innerHTML = pipeSVG();
+  const fast = { fast: true, sl: async () => {}, live: async () => {} };
+  for (const st of P_STAGES) await st(fast);
+  pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, ""); playerUI();
+}
+$("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
+$("pagain").addEventListener("click", () => runFrom(pStage));
+$("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
+$("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
+$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
+$("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
+
+/* ---------- navigation ---------- */
+const HASH = { mat: "matting", res: "results", data: "dataset", pipe: "pipeline" };
+function openTab(t, push){
+  if (!HASH[t]) t = "mat";
+  tab = t; document.body.dataset.view = t;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  $("steps").className = "steps" + (t === "pipe" ? " click" : "");
+  setTexts(t);
+  $("replay").style.display = t === "mat" ? "" : "none";
+  if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
+  start();
+}
+function start(){
+  if (tab === "mat") playMat();
+  else if (tab === "res") playRes();
+  else if (tab === "data") playData();
+  else reduced ? pipeFinal() : runFrom(0);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab, true)));
+$("pipebtn").addEventListener("click", () => openTab("pipe", true));
+$("replay").addEventListener("click", start);
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const themeLabel = () => { $("theme").textContent = isDark() ? "Light theme" : "Dark theme"; };
+$("theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; themeLabel(); });
+const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "mat";
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
+themeLabel();
+openTab(fromHash());
+</script>
+<script>
+// Opened from disk or a local server: point the cross-page links at the local files instead of the hosted pages.
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  document.querySelectorAll("a[data-local]").forEach(a => { a.href = a.dataset.local; if (a.dataset.same) a.removeAttribute("target"); });
+}
+</script>
+</body>
+</html>

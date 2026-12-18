@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compose-In-Mind layer demo, light</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* EB Garamond lacks subscript digits and letters: draw just those from a system serif. */
+@font-face{font-family:"SubFix";src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Georgia");unicode-range:U+1D62-1D6A,U+2080-209C}
+/* EB Garamond has a small x-height: scale running text up so small UI text stays readable. */
+body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
+h1,h2{font-size-adjust:none}
+.tabs button{white-space:nowrap;font-size-adjust:.43}
+/* Layout idea: a narrow reading column on the left narrates the pipeline; the rest is one dark 3D stage where the layer stack is built. Single light theme by choice. */
+:root{
+  color-scheme: light;
+  --ink:#eceef5;          /* stage background */
+  --panel:#ffffff;        /* side column */
+  --line:#d6d9e6;         /* hairlines */
+  --text:#191b2c;
+  --muted:#5b5f7e;
+  --gen:#6650d8;          /* task colours follow the paper's Fig. 1 */
+  --dec:#13917a;
+  --edit:#d4692f;
+  --amber:#f0b429;        /* slots being predicted at this step */
+  --acc:var(--gen);
+  --garamond:"SubFix","EB Garamond",Garamond,"Times New Roman",serif;
+  --display:var(--garamond);
+  --body:var(--garamond);
+  --mono:var(--garamond);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body[data-task="dec"]{--acc:var(--dec)}
+body[data-task="edit"]{--acc:var(--edit)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:minmax(300px,360px) 1fr;height:100%}
+
+/* ---------- side column ---------- */
+.side{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px 22px;display:flex;flex-direction:column;gap:22px;overflow-y:auto}
+.eyebrow{margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);transition:color .4s}
+h1{margin:0;font-family:var(--display);font-weight:400;font-size:44px;line-height:1;letter-spacing:-.01em;text-wrap:balance}
+h1 em{color:var(--acc);transition:color .4s}
+.lede{margin:12px 0 0;color:var(--muted);max-width:34ch}
+
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;background:#f4f5f9;border:1px solid var(--line);border-radius:10px}
+.tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+
+body[data-task="pipe"]{--acc:#3566d0}
+.pipebtn{width:100%;margin-top:-12px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);text-align:left;display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
+.pipebtn:hover{color:var(--text);border-color:#3566d0}
+.pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+body[data-task="pipe"] .row.spacing, body[data-task="pipe"] #toggleview{display:none}
+.pipe{position:absolute;left:0;right:0;top:92px;bottom:66px;display:none;overflow:auto;padding:0 20px}
+.stage.pipe-mode{cursor:default}
+.pipe.instant *{transition:none !important;animation:none !important}
+.player{position:absolute;left:0;right:0;bottom:0;display:none;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(236,238,245,.96) 60%,transparent);cursor:default}
+.stage.pipe-mode .player{display:flex}
+.player .btn{padding:7px 13px;font-size:13px}
+.player .btn:disabled{opacity:.35;cursor:default}
+.player .pcount{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--acc);margin-right:6px}
+.player .pauto{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12.5px;color:var(--muted);cursor:pointer}
+.player .pauto input{accent-color:var(--acc)}
+.btn.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 28%,transparent);background:color-mix(in srgb,var(--acc) 36%,transparent)}}
+body[data-task="pipe"] .steps li{cursor:pointer}
+body[data-task="pipe"] .steps li:hover{opacity:1;color:var(--text)}
+body[data-task="pipe"] #replay{display:none}
+body[data-task="pipe"] .controls{display:none}
+.stage.pipe-mode .pipe{display:block}
+.stage.pipe-mode .scene,.stage.pipe-mode .tokens,.stage.pipe-mode .hint{display:none}
+.pipe svg{display:block;width:100%;height:100%;min-width:740px;min-height:430px}
+.pipe text{font-family:var(--mono);font-size:12px;fill:var(--muted)}
+.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .big{font-family:var(--display);font-style:italic;font-size:30px;fill:var(--text)}
+.pipe .lbl{fill:var(--text);font-family:var(--body);font-size:13px;font-weight:500}
+.pv{opacity:0;transition:opacity .45s}
+.pv.on{opacity:1}
+.pop{transform-box:fill-box;transform-origin:center}
+.pop.on{animation:ppop .42s cubic-bezier(.2,1.5,.4,1)}
+.tok{fill:#ffffff;stroke:#9a9ebb;stroke-width:1.5}
+.tok.img{stroke:#13917a;stroke-dasharray:3 3}
+.tok.sw{fill:#5bb4e0;stroke:#1b78a8}
+.fly{transform-box:fill-box;transform-origin:center;opacity:0;transition:transform .75s cubic-bezier(.5,0,.2,1), opacity .3s}
+.ar{fill:none;stroke:#9a9ebb;stroke-width:1.6;opacity:0;transition:opacity .3s,stroke .3s}
+.ar.on{opacity:.9}
+.ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
+.box{fill:#ffffff;stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
+.box.hot{stroke:var(--acc);filter:drop-shadow(0 0 9px var(--acc))}
+.cell{fill:rgba(80,86,130,.07);stroke:rgba(80,86,130,.3);transition:fill .3s,stroke .3s}
+.cell.sel{fill:var(--amber);stroke:#b07d12}
+.noise{fill:var(--amber);stroke:#b07d12;stroke-dasharray:2 2}
+.noise.on{animation:blink .25s steps(2) infinite}
+@keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
+@keyframes dash{to{stroke-dashoffset:-10}}
+.io{display:flex;gap:12px;align-items:stretch}
+.io .thumb{flex:0 0 84px;height:84px;border-radius:8px;object-fit:cover;border:1px solid var(--line);display:none}
+.io.has-input .thumb{display:block}
+.prompt{flex:1;min-height:84px;margin:0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#f4f5f9;font-family:var(--mono);font-size:12.5px;line-height:1.55;color:#2a2d42}
+.prompt b{font-weight:500;color:var(--hue)}
+.prompt .caret{display:inline-block;width:7px;height:1.05em;margin-left:1px;vertical-align:-2px;background:var(--acc);animation:blink 1s steps(2) infinite}
+.label{margin:0 0 7px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;column-gap:8px;padding:8px 8px;border-radius:8px;color:var(--muted);transition:background .3s,color .3s,opacity .3s;opacity:.55}
+.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:11px;padding-top:3px}
+.steps li strong{display:block;font-weight:600;font-size:14px;color:inherit}
+.steps li span{grid-column:2;font-size:12.5px;line-height:1.45;display:none}
+.steps li.done{opacity:.9}
+.steps li.done::before{content:"✓";color:var(--acc)}
+.steps li.active{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 13%,transparent)}
+.steps li.active::before{color:var(--acc)}
+.steps li.active span{display:block;color:var(--muted)}
+
+.controls{margin-top:auto;display:flex;flex-direction:column;gap:14px;padding-top:6px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px}
+.row label{font-size:12.5px;color:var(--muted);white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
+.btn{border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 16%,transparent);border-radius:8px;padding:8px 14px;font-weight:500;font-size:13.5px;transition:background .2s}
+.btn:hover{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+.btn.ghost{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);background:#eef0f7}
+
+/* ---------- stage ---------- */
+.stage{position:relative;overflow:hidden;min-height:0;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;
+  background:
+    radial-gradient(60% 55% at 50% 48%, color-mix(in srgb,var(--acc) 16%,transparent), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(40,46,90,.10) 1px, transparent 1.5px) 0 0/26px 26px,
+    var(--ink);
+  transition:background .6s}
+.stage.dragging{cursor:grabbing}
+.scene{position:absolute;inset:0;perspective:1700px;perspective-origin:50% 46%}
+.rig{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.plane{--k:0;--lift:0px;position:absolute;left:50%;top:46%;width:var(--ps);height:var(--ps);margin:calc(var(--ps)/-2) 0 0 calc(var(--ps)/-2);
+  transform:translateZ(calc(var(--k)*var(--gap)*1px)) translateY(var(--lift));transform-style:preserve-3d;
+  opacity:0;border-radius:6px;pointer-events:none;
+  outline:2.5px solid color-mix(in srgb,var(--hue) 85%,transparent);
+  background:rgba(255,255,255,.62);
+  box-shadow:0 0 46px -12px var(--hue);
+  transition:opacity .55s, outline-color .6s, box-shadow .6s, background .6s, --lift .9s}
+.plane.on{opacity:1}
+.plane.pop{animation:pop .5s cubic-bezier(.2,1.3,.4,1)}
+.plane.rendered{background:transparent;outline-color:color-mix(in srgb,var(--hue) 60%,transparent);box-shadow:none}
+.plane.off,.plane.removed{opacity:0 !important}
+.plane.removed{transform:translateZ(calc(var(--k)*var(--gap)*1px)) translateY(-38%) scale(.92);transition:opacity .9s .15s, transform 1.1s cubic-bezier(.3,0,.2,1)}
+.face{position:absolute;inset:0;overflow:hidden;border-radius:6px}
+.face img,.face canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.face img{opacity:0;transition:opacity .9s}
+.plane.rendered .face img,.plane.input .face img{opacity:1}
+.scan{position:absolute;left:0;right:0;top:-20%;height:20%;opacity:0;
+  background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--hue) 55%,transparent) 70%,#fff 98%,transparent)}
+.plane.scanning .scan{animation:scan 1s ease-in-out}
+.tag{position:absolute;left:0;top:100%;margin-top:9px;font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--hue);white-space:nowrap;transition:opacity .4s;text-shadow:0 1px 6px var(--ink)}
+.rig.composed .tag{opacity:0}
+.rig.composed .plane{outline-color:transparent}
+.rig.composed .plane.bg{box-shadow:0 30px 80px -30px rgba(40,45,90,.45), 0 0 80px -20px var(--acc)}
+.rig.focus .plane.on:not(.is-focus){opacity:.16}
+.plane.result{transition:opacity 1.1s}
+.plane.input{outline-color:color-mix(in srgb,var(--acc) 70%,transparent);box-shadow:0 0 60px -14px var(--acc)}
+
+.hud{position:absolute;left:24px;top:20px;right:24px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;pointer-events:none}
+.hud h2{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1.1}
+.hud p{margin:0;font-family:var(--mono);font-size:12px;color:var(--acc);text-align:right;min-height:1.5em}
+.hint{position:absolute;right:24px;bottom:calc(var(--tokh,64px) + 26px);margin:0;font-size:12px;color:var(--muted);opacity:0;transition:opacity .6s;pointer-events:none}
+.hint.show{opacity:.9}
+
+.tokens{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(236,238,245,.94) 55%,transparent);cursor:default}
+.tokens .cap{flex:0 0 100%;margin:0 0 2px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:#ffffff;border-radius:7px;padding:5px 10px 5px 7px;font-size:12.5px;opacity:0;transform:translateY(8px) scale(.9);transition:opacity .35s,transform .35s cubic-bezier(.2,1.4,.4,1),border-color .2s,background .2s}
+.chip.on{opacity:1;transform:none}
+.chip:hover{border-color:var(--hue);background:#f1f2f8}
+.chip i{width:13px;height:13px;border-radius:3px;background:var(--hue);box-shadow:0 0 10px var(--hue)}
+.chip code{font-family:var(--mono);font-size:11.5px;color:var(--hue)}
+.chip[aria-pressed="false"]{opacity:.45}
+.chip[aria-pressed="false"] span{text-decoration:line-through}
+.chip[aria-pressed="false"] i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hue)}
+.chip.flash{animation:flash .5s 3}
+
+.beam{position:absolute;left:50%;top:46%;height:2px;width:calc(var(--span)*var(--gap)*1px + 36px);margin:-1px 0 0 calc(var(--span)*var(--gap)*-.5px - 18px);
+  transform:translate3d(var(--bx),var(--by),0) rotateY(-90deg);pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,transparent,var(--amber) 12%,#fff 50%,var(--amber) 88%,transparent);box-shadow:0 0 12px 1px var(--amber);animation:beam .52s ease-out forwards}
+.prog{display:flex;gap:5px;margin-top:10px}
+.prog i{width:34px;height:3px;border-radius:2px;background:var(--line);transition:background .4s, box-shadow .4s}
+.prog i.done{background:color-mix(in srgb,var(--acc) 55%,var(--line))}
+.prog i.active{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.stage.burst::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(34% 40% at 50% 46%,color-mix(in srgb,var(--acc) 30%,#fff),transparent 72%);mix-blend-mode:multiply;animation:burst 1.2s ease-out forwards}
+@keyframes beam{0%{opacity:0}22%{opacity:.95}100%{opacity:0}}
+@keyframes burst{0%{opacity:0;transform:scale(.55)}18%{opacity:.85}100%{opacity:0;transform:scale(1.7)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes pop{from{opacity:0;scale:.82}to{opacity:1;scale:1}}
+@keyframes scan{0%{top:-20%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{top:100%;opacity:0}}
+@keyframes flash{50%{background:color-mix(in srgb,var(--hue) 45%,transparent)}}
+@property --lift{syntax:"<length-percentage>";inherits:false;initial-value:0px}
+
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;gap:16px;height:auto;padding-bottom:22px}
+  .side{display:contents}
+  .side > *{margin:0 18px}
+  .side header{order:1;margin-top:20px}
+  h1{font-size:36px}
+  .lede{display:none}
+  .tabs{order:2}
+  .pipebtn{order:2;width:auto;margin-top:-8px !important}
+  .pipe{top:84px;bottom:104px;padding:0 12px}
+  .player{padding:10px 16px 14px}
+  .player .pauto{margin-left:0;flex-basis:100%}
+  .stage{order:3;height:64vh;min-height:430px;border-block:1px solid var(--line)}
+  .side section{order:4}
+  .steps{order:5}
+  .controls{order:6;margin-top:0;padding-top:14px}
+  .hud{left:16px;right:16px;top:14px}
+  .hud h2{font-size:24px}
+  .tokens{padding:10px 16px 14px}
+  .hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none !important;transition:none !important}
+}
+
+/* Larger description text in the side column. */
+.side .lede{font-size:17.5px;line-height:1.5}
+.about{font-size:15.5px;line-height:1.5}
+.steps li::before{font-size:12.5px}
+.steps li strong{font-size:16px}
+.steps li span{font-size:14.5px;line-height:1.5}
+.hud p{font-size:14px}
+.prompt{font-size:14px}
+.home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
+.home:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body data-task="gen">
+<main class="app">
+  <aside class="side">
+    <header>
+      <a class="home" href="../"><span aria-hidden="true">←</span> Home</a>
+      <p class="eyebrow">AAAI 2027 · CoM</p>
+      <h1>Compose-<em style="color:inherit">In</em>-Mind</h1>
+      <p class="lede">CoM represents a scene as a stack of editable RGBA layers, one for each object. The same layers support generation from text, decomposition of an image and editing through natural language.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Task">
+      <button role="tab" id="tab-gen" data-task="gen" aria-selected="true">Generate</button>
+      <button role="tab" id="tab-dec" data-task="dec" aria-selected="false">Decompose</button>
+      <button role="tab" id="tab-edit" data-task="edit" aria-selected="false">Edit</button>
+    </div>
+
+    <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+
+    <section>
+      <p class="label">Instruction</p>
+      <div class="io" id="io">
+        <img class="thumb" id="thumb" alt="Input image">
+        <p class="prompt" id="prompt" aria-live="off"></p>
+      </div>
+    </section>
+
+    <ol class="steps" id="steps">
+      <li><strong>Read the instruction</strong><span>The VLM interprets the text, and the input image when the task is decomposition or editing.</span></li>
+      <li><strong>Global priors</strong><span>One token per instance, generated autoregressively. The background counts as an instance.</span></li>
+      <li><strong>Local priors</strong><span>Each token opens a masked layer. Slots at the same position are unmasked together across all layers.</span></li>
+      <li><strong>Pixel rendering</strong><span>A layer-wise renderer turns every completed prior into an RGBA layer.</span></li>
+      <li><strong id="laststep">Compose</strong><span id="lastdesc">The layers stack from far to near into the final image.</span></li>
+    </ol>
+
+    <div class="controls">
+      <div class="row spacing">
+        <label for="spread">Layer spacing</label>
+        <input type="range" id="spread" min="0" max="100" value="0">
+      </div>
+      <div class="row">
+        <button class="btn" id="replay">Replay</button>
+        <button class="btn ghost" id="toggleview">Stack layers</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="3D layer stage">
+    <div class="scene"><div class="rig" id="rig"></div></div>
+    <div class="hud"><div><h2 id="hudtitle">Read the instruction</h2><div class="prog" id="prog" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div><p id="huddetail"></p></div>
+    <div class="pipe" id="pipe"></div>
+    <div class="player" id="player">
+      <span class="pcount" id="pcount">Stage 1 of 5</span>
+      <button class="btn ghost" id="pprev" type="button">← Previous</button>
+      <button class="btn ghost" id="ppause" type="button">Pause</button>
+      <button class="btn ghost" id="pagain" type="button">Replay stage</button>
+      <button class="btn" id="pnext" type="button">Next stage →</button>
+      <label class="pauto"><input type="checkbox" id="pauto"> Play all stages in a row</label>
+    </div>
+    <p class="hint" id="hint">Drag to orbit · click a token to hide its layer</p>
+    <div class="tokens" id="tokens"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ---------- content ---------- */
+const HUES = ["#c08a3e","#b85c38","#8a6fae","#5d8f73","#4f79a8","#a35d7f","#8c9a4e","#4d8f8f","#6f7fa0"];
+const SCENES = {
+  gen: {
+    prompt: [["A "],["lion",1],[" lying on a green savanna. In the upper right, a "],["small brown hawk",2],[" flies against the sky. The background is "],["flat grassland below a blue sky with scattered white clouds",3],["."]],
+    layers: ["Lion","Hawk","Sky and grassland"],
+    last: ["Compose","The layers stack from far to near into the final image."]
+  },
+  dec: {
+    input: "img/dec_input.webp",
+    prompt: [["Decompose this image into instance layers."]],
+    layers: ["Golden retriever","Collie","Windmill","Meadow"],
+    last: ["Compose","Stacking the layers back gives the input image again."]
+  },
+  edit: {
+    input: "img/edit_input.webp",
+    prompt: [["Remove "],["the man",6],["."]],
+    layers: ["Duck","Duck","Hat","Basket","Woman","Man","Bench","Tree","Lake shore"],
+    remove: 5,
+    result: "img/edit_r1.webp",
+    edits: [
+      { img: "img/edit_r2.webp", prompt: [["Replace the "],["background",0],[" with grassland."]] },
+      { img: "img/edit_r3.webp", prompt: [["Add",0],[" a few horses to the grassland."]] },
+      { img: "img/edit_r4.webp", prompt: [["Change",0],[" the hat into a basket of flowers."]] },
+      { img: "img/edit_r5.webp", prompt: [["Turn the image into comic "],["style",0],["."]] }
+    ],
+    last: ["Edit and compose","The edit acts on the layers it concerns. Further instructions keep editing the same scene."]
+  }
+};
+const DEMO_STEPS = [
+  ["Read the instruction","The VLM interprets the text, and the input image when the task is decomposition or editing."],
+  ["Global priors","One token per instance, generated autoregressively. The background counts as an instance."],
+  ["Local priors","Each token opens a masked layer. Slots at the same position are unmasked together across all layers."],
+  ["Pixel rendering","A layer-wise renderer turns every completed prior into an RGBA layer."],
+  ["Compose","The layers stack from far to near into the final image."]
+];
+const PIPE_STEPS = [
+  ["Encode the instruction","Text tokens enter the VLM composer. For decomposition and editing, image tokens follow them."],
+  ["Compose global priors","The VLM predicts G₁…G_N one token at a time, nearest instance first, so count, position, scale and depth order are decided in context. A switch token ends this stage."],
+  ["Initialize local priors","Every Gᵢ opens one m×m grid of masked slots. A slot starts as mask embedding + position + layer identity + projected Gᵢ. Slots at the same position share the same position code across layers."],
+  ["Unmask and denoise in rounds","Local slots attend to each other bidirectionally. Each round picks the most confident positions, and a flow-matching head denoises the co-located slots of all layers as one group. The latents are written back and stay fixed."],
+  ["Render and compose","A diffusion renderer decodes each completed prior grid into an RGBA layer. The alpha-weighted sum of the layers is the image."]
+];
+function setStepTexts(arr){
+  [...$("steps").children].forEach((li, i) => {
+    li.querySelector("strong").textContent = arr[i][0];
+    li.querySelector("span").textContent = arr[i][1];
+  });
+}
+const G = 12;            // local prior grid is drawn as G x G slots
+const T_STEPS = 8;       // unmasking steps shown
+const CAN = 360;         // grid canvas resolution
+
+/* ---------- elements ---------- */
+const $ = id => document.getElementById(id);
+const stage = $("stage"), rig = $("rig"), tokens = $("tokens"), promptEl = $("prompt");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- state ---------- */
+let task = "gen", run = 0, planes = [], inputPlane = null, chips = [];
+let animating = false, finished = false, dragging = false;
+const hov = { x: 0, y: 0, tx: 0, ty: 0 };
+const view = { ry: 0, rx: 0, sp: 0 }, tgt = { ry: 0, rx: 0, sp: 0 };
+let ps = 400, gapFull = 120;
+
+const sub = n => String(n).split("").map(d => "₀₁₂₃₄₅₆₇₈₉"[d]).join("");
+const hex2rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const easeOut = k => 1 - Math.pow(1-k, 3);
+
+class Cancel extends Error {}
+function sleep(ms, my){
+  return new Promise((res, rej) => setTimeout(() => my === run ? res() : rej(new Cancel()), ms));
+}
+
+/* ---------- build a scene ---------- */
+function layout(){
+  const r = stage.getBoundingClientRect();
+  const tokH = tokens.offsetHeight || 64;
+  stage.style.setProperty("--tokh", tokH + "px");
+  const freeH = r.height - tokH - 90;
+  ps = clamp(Math.min(r.width * 0.44, freeH * 0.78), 170, 540);
+  const n = planes.length || 3;
+  gapFull = Math.min(ps * 0.42, ps * 1.55 / Math.max(1, n - 1));
+  rig.style.setProperty("--ps", ps + "px");
+  rig.style.setProperty("--span", Math.max(1, n - 1));
+}
+
+function makePlane(hue, src, label){
+  const el = document.createElement("div");
+  el.className = "plane";
+  el.style.setProperty("--hue", hue);
+  el.innerHTML = '<div class="face"><img alt="" draggable="false"><canvas width="'+CAN+'" height="'+CAN+'"></canvas><div class="scan"></div></div>' + (label ? '<span class="tag"></span>' : "");
+  const img = el.querySelector("img");
+  if (label) el.querySelector(".tag").textContent = label;
+  const p = { el, img, hue, rgb: hex2rgb(hue), ctx: el.querySelector("canvas").getContext("2d"),
+              st: new Uint8Array(G*G), t0: new Float64Array(G*G), col: null, fade: 0, dirty: false };
+  img.addEventListener("load", () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = G;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      x.drawImage(img, 0, 0, G, G);
+      p.col = x.getImageData(0, 0, G, G).data;
+    } catch (e) { p.col = null; }
+  });
+  img.src = src;
+  return p;
+}
+
+function build(){
+  const sc = SCENES[task], n = sc.layers.length;
+  rig.innerHTML = ""; tokens.innerHTML = '<p class="cap">Global prior tokens · one per layer</p>';
+  rig.className = "rig";
+  planes = []; chips = []; inputPlane = null; results = [];
+  // far (background, layer n) first, near (layer 1) last
+  for (let i = n - 1; i >= 0; i--) {
+    const hue = HUES[i % HUES.length];
+    const short = n > 5 ? "L" + (i+1) : "Layer " + (i+1) + (i === n-1 ? " (bg)" : "");
+    const p = makePlane(hue, "img/" + task + "_" + (i+1) + ".webp", short);
+    p.i = i;
+    if (i === n-1) p.el.classList.add("bg");
+    p.el.style.setProperty("--k", ((n-1)/2 - i).toFixed(2));
+    rig.appendChild(p.el);
+    planes[i] = p;
+  }
+  if (sc.input) {
+    inputPlane = makePlane("#ffffff", sc.input, "");
+    inputPlane.el.classList.add("input");
+    inputPlane.el.style.setProperty("--k", ((n-1)/2 + 0.02).toFixed(2));
+    rig.appendChild(inputPlane.el);
+  }
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button";
+    b.style.setProperty("--hue", planes[i].hue);
+    b.setAttribute("aria-pressed", "true");
+    b.title = "Show or hide this layer";
+    b.innerHTML = "<i></i><code>G" + sub(i+1) + "</code><span></span>";
+    b.querySelector("span").textContent = sc.layers[i];
+    b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      b.setAttribute("aria-pressed", on);
+      planes[i].el.classList.toggle("off", !on);
+    });
+    const focus = f => { rig.classList.toggle("focus", f && !rig.classList.contains("composed")); planes[i].el.classList.toggle("is-focus", f); };
+    b.addEventListener("pointerenter", () => focus(true));
+    b.addEventListener("pointerleave", () => focus(false));
+    b.addEventListener("focus", () => focus(true));
+    b.addEventListener("blur", () => focus(false));
+    tokens.appendChild(b); chips[i] = b;
+  }
+  $("io").classList.toggle("has-input", !!sc.input);
+  if (sc.input) $("thumb").src = sc.input;
+  const lastLi = $("steps").children[4];
+  lastLi.querySelector("strong").textContent = sc.last[0];
+  lastLi.querySelector("span").textContent = sc.last[1];
+  layout();
+}
+
+/* ---------- side column helpers ---------- */
+function setStep(k, detail){
+  [...$("steps").children].forEach((li, i) => {
+    li.classList.toggle("active", i === k);
+    li.classList.toggle("done", i < k);
+  });
+  [...$("prog").children].forEach((b, i) => { b.classList.toggle("active", i === k); b.classList.toggle("done", i < k); });
+  $("hudtitle").textContent = $("steps").children[k].querySelector("strong").textContent;
+  $("huddetail").textContent = detail || "";
+}
+const detail = t => { $("huddetail").textContent = t; };
+
+function promptNodes(src){
+  promptEl.innerHTML = "";
+  return (src || SCENES[task].prompt).map(([text, layer]) => {
+    const node = layer != null ? document.createElement("b") : document.createElement("span");
+    if (layer != null) node.style.setProperty("--hue", layer ? HUES[(layer-1) % HUES.length] : "var(--acc)");
+    promptEl.appendChild(node);
+    return { node, text };
+  });
+}
+async function typePrompt(my, src){
+  const parts = promptNodes(src);
+  const caret = document.createElement("span"); caret.className = "caret"; promptEl.appendChild(caret);
+  const total = parts.reduce((s, p) => s + p.text.length, 0);
+  const per = clamp(1900 / total, 9, 42);
+  for (const p of parts) for (const ch of p.text) { p.node.textContent += ch; await sleep(per, my); }
+  await sleep(350, my);
+  caret.remove();
+}
+function fillPrompt(src){ promptNodes(src).forEach(p => p.node.textContent = p.text); }
+
+/* model outputs shown flat on top of the stack (editing chain) */
+let results = [];
+function addResult(src){
+  const n = SCENES[task].layers.length;
+  const p = makePlane("#ffffff", src, "");
+  p.el.classList.add("input", "result");
+  p.el.style.setProperty("--k", ((n-1)/2 + 1 + results.length).toFixed(2));
+  rig.appendChild(p.el); results.push(p);
+  return p;
+}
+function syncResult(){            // outputs are single images: hide them while the stack is open
+  const flat = tgt.sp < 0.05;
+  results.forEach((p, i) => p.el.classList.toggle("on", flat && i === results.length - 1));
+}
+
+/* ---------- drawing the local prior grids ---------- */
+function setCells(p, idx, st, now){ for (const c of idx) { p.st[c] = st; p.t0[c] = now; } p.dirty = true; }
+
+function drawPlane(p, now){
+  const x = p.ctx, cs = CAN / G, pad = cs * 0.08;
+  x.clearRect(0, 0, CAN, CAN);
+  const [hr, hg, hb] = p.rgb;
+  let live = false;
+  for (let c = 0; c < G*G; c++) {
+    const st = p.st[c]; if (!st) continue;
+    const cx = c % G, cy = (c / G) | 0, dt = now - p.t0[c];
+    let a = 1, s = 1;
+    if (p.fade) {
+      const f = clamp((now - p.fade - (cx + cy) * 26) / 380, 0, 1);
+      a = 1 - f; if (f < 1) live = true; if (a <= 0) continue;
+    }
+    if (st === 1) {
+      const k = clamp(dt / 320, 0, 1); if (k < 1) live = true;
+      x.globalAlpha = a * k;
+      x.fillStyle = "rgba(80,86,130,.06)"; x.strokeStyle = "rgba(80,86,130,.28)";
+    } else if (st === 2) {
+      live = true;
+      x.globalAlpha = a * (0.6 + 0.35 * Math.sin(now / 55 + c));
+      x.fillStyle = "rgba(240,180,41,.9)"; x.strokeStyle = "rgba(176,125,18,1)";
+    } else {
+      const k = clamp(dt / 260, 0, 1); if (k < 1) live = true;
+      s = 0.6 + 0.4 * easeOut(k);
+      x.globalAlpha = a;
+      const A = p.col ? p.col[c*4+3] / 255 : 0;
+      if (A > 0.06) {
+        x.fillStyle = "rgba(" + p.col[c*4] + "," + p.col[c*4+1] + "," + p.col[c*4+2] + "," + (0.4 + 0.6*A).toFixed(2) + ")";
+        x.strokeStyle = "rgba(0,0,0,.16)";
+      } else {
+        x.fillStyle = "rgba(" + hr + "," + hg + "," + hb + ",.10)";
+        x.strokeStyle = "rgba(" + hr + "," + hg + "," + hb + ",.42)";
+      }
+    }
+    const w = (cs - 2*pad) * s, ox = cx*cs + (cs - w)/2, oy = cy*cs + (cs - w)/2;
+    x.fillRect(ox, oy, w, w);
+    x.lineWidth = 1; x.strokeRect(ox + .5, oy + .5, w - 1, w - 1);
+  }
+  x.globalAlpha = 1;
+  p.dirty = live;
+}
+
+function beams(batch){          // light rays through co-located slots of every layer
+  for (const c of batch.slice(0, 5)) {
+    const b = document.createElement("div"); b.className = "beam";
+    b.style.setProperty("--bx", (((c % G) + .5) / G - .5) * ps + "px");
+    b.style.setProperty("--by", ((((c / G) | 0) + .5) / G - .5) * ps + "px");
+    b.addEventListener("animationend", () => b.remove());
+    rig.appendChild(b);
+  }
+}
+
+/* ---------- render loop ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(60, now - last); last = now;
+  const k = 1 - Math.exp(-dt / 190);
+  view.ry += (tgt.ry - view.ry) * k;
+  view.rx += (tgt.rx - view.rx) * k;
+  view.sp += (tgt.sp - view.sp) * k;
+  hov.x += (hov.tx - hov.x) * k; hov.y += (hov.ty - hov.y) * k;
+  const sway = hov.x + (!reduced && !dragging && view.sp > 0.3) ? Math.sin(now / 2600) * 2.2 : 0;
+  rig.style.transform = "rotateX(" + (view.rx + hov.y).toFixed(2) + "deg) rotateY(" + (view.ry + sway).toFixed(2) + "deg)";
+  rig.style.setProperty("--gap", (Math.max(0.006, view.sp) * gapFull).toFixed(2));
+  for (const p of planes) if (p.dirty) drawPlane(p, now);
+  requestAnimationFrame(frame);
+}
+
+function setView(ry, rx, sp){
+  tgt.ry = ry; tgt.rx = rx; tgt.sp = sp;
+  $("spread").value = Math.round(sp * 100);
+  $("toggleview").textContent = sp > 0.3 ? "Stack layers" : "Explode layers";
+}
+const EXPLODED = [40, -9, 1], FLAT = [0, 0, 0];
+
+/* ---------- the timeline ---------- */
+async function play(){
+  const my = ++run; animating = true; finished = false;
+  const sc = SCENES[task], n = sc.layers.length;
+  build();
+  $("hint").classList.remove("show");
+  view.ry = view.rx = view.sp = 0; setView(...FLAT);
+  try {
+    // 1. read the instruction
+    setStep(0, sc.input ? "text + input image" : "text only");
+    if (inputPlane) { await sleep(60, my); inputPlane.el.classList.add("on", "pop"); await sleep(350, my); inputPlane.el.classList.add("scanning"); }
+    await typePrompt(my);
+    await sleep(sc.input ? 500 : 250, my);
+
+    // 2. global priors, autoregressive
+    setStep(1, "");
+    setView(...EXPLODED);
+    if (inputPlane) inputPlane.el.classList.remove("on");
+    await sleep(500, my);
+    const perTok = n > 5 ? 240 : 460;
+    for (let i = 0; i < n; i++) {
+      detail("G" + sub(i+1) + " of G" + sub(n) + " · " + sc.layers[i].toLowerCase());
+      chips[i].classList.add("on");
+      planes[i].el.classList.add("on", "pop");
+      await sleep(perTok, my);
+    }
+    await sleep(450, my);
+
+    // 3. local priors, spatially aligned cross-layer unmasking
+    setStep(2, "all slots masked");
+    let now = performance.now();
+    const all = [...Array(G*G).keys()];
+    planes.forEach(p => setCells(p, all, 1, now));
+    await sleep(650, my);
+    const order = all.slice().sort(() => Math.random() - 0.5);
+    // cosine schedule: few slots first, more later
+    let done = 0;
+    for (let t = 1; t <= T_STEPS; t++) {
+      const upto = t === T_STEPS ? G*G : Math.round(G*G * (1 - Math.cos(Math.PI/2 * t / T_STEPS)));
+      const batch = order.slice(done, upto); done = upto;
+      detail("step " + t + " / " + T_STEPS + " · " + batch.length + " slots per layer");
+      now = performance.now(); planes.forEach(p => setCells(p, batch, 2, now));
+      beams(batch);
+      await sleep(300, my);
+      now = performance.now(); planes.forEach(p => setCells(p, batch, 3, now));
+      await sleep(190, my);
+    }
+    await sleep(700, my);
+
+    // 4. pixel rendering, far to near
+    setStep(3, "prior → RGBA");
+    const perLayer = n > 5 ? 150 : 320;
+    for (let i = n - 1; i >= 0; i--) {
+      const p = planes[i];
+      detail("rendering layer " + (i+1) + " · " + sc.layers[i].toLowerCase());
+      p.el.classList.add("scanning", "rendered");
+      p.fade = performance.now(); p.dirty = true;
+      await sleep(perLayer, my);
+    }
+    await sleep(1300, my);
+
+    // 5. (edit and) compose
+    setStep(4, "");
+    if (sc.remove != null) {
+      detail("remove layer " + (sc.remove+1) + " · " + sc.layers[sc.remove].toLowerCase());
+      chips[sc.remove].classList.add("flash");
+      rig.classList.add("focus"); planes[sc.remove].el.classList.add("is-focus");
+      await sleep(1300, my);
+      rig.classList.remove("focus"); planes[sc.remove].el.classList.remove("is-focus");
+      planes[sc.remove].el.classList.add("removed");
+      chips[sc.remove].setAttribute("aria-pressed", "false");
+      chips[sc.remove].classList.remove("flash");
+      await sleep(1100, my);
+      planes[sc.remove].el.classList.remove("removed");
+      planes[sc.remove].el.classList.add("off");
+    }
+    detail("far → near");
+    setView(...FLAT);
+    await sleep(900, my);
+    rig.classList.add("composed");
+    stage.classList.remove("burst"); void stage.offsetWidth; stage.classList.add("burst");
+    detail(sc.remove != null ? "edited image" : sc.input ? "reconstructed image" : "final image");
+    await sleep(sc.edits ? 1500 : 2600, my);
+
+    if (sc.edits) {               // keep editing the same scene, one instruction at a time
+      const total = sc.edits.length + 1;
+      const show = async (src, k) => {
+        const p = addResult(src);
+        await sleep(80, my);
+        p.el.classList.add("on", "scanning");
+        detail("edit " + k + " / " + total + " · model output");
+        await sleep(700, my);
+        stage.classList.remove("burst"); void stage.offsetWidth; stage.classList.add("burst");
+        results.slice(0, -1).forEach(q => q.el.classList.remove("on"));
+      };
+      await show(sc.result, 1);
+      await sleep(1500, my);
+      for (let j = 0; j < sc.edits.length; j++) {
+        detail("edit " + (j+2) + " / " + total + " · reading instruction");
+        await typePrompt(my, sc.edits[j].prompt);
+        await show(sc.edits[j].img, j + 2);
+        await sleep(1700, my);
+      }
+      $("hint").textContent = "Explode the layers to see the stack behind the first edit";
+      finish();
+      return;
+    }
+
+    // rest: open the stack again so the layers stay visible
+    rig.classList.remove("composed");
+    setView(32, -7, 0.8);
+    detail((sc.remove != null ? n - 1 : n) + " RGBA layers");
+    $("hint").textContent = "Drag to orbit · click a token to hide its layer";
+    finish();
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+
+function finish(){
+  animating = false; finished = true;
+  $("hint").classList.add("show");
+}
+
+function showFinal(){            // reduced motion: no timeline, just the result
+  ++run; build(); fillPrompt();
+  const sc = SCENES[task];
+  planes.forEach((p, i) => { p.el.classList.add("on", "rendered"); chips[i].classList.add("on"); });
+  if (sc.remove != null) { planes[sc.remove].el.classList.add("off"); chips[sc.remove].setAttribute("aria-pressed", "false"); }
+  setStep(4, (sc.remove != null ? sc.layers.length - 1 : sc.layers.length) + " RGBA layers");
+  if (sc.edits) {
+    const e = sc.edits[sc.edits.length - 1];
+    fillPrompt(e.prompt); rig.classList.add("composed");
+    view.ry = view.rx = view.sp = 0; setView(...FLAT);
+    addResult(e.img).el.classList.add("on");
+    setStep(4, "edit " + (sc.edits.length + 1) + " / " + (sc.edits.length + 1) + " · model output");
+  } else { view.ry = 32; view.rx = -7; view.sp = 0.8; setView(32, -7, 0.8); }
+  finish();
+}
+/* ---------- pipeline walkthrough (animated version of the method figure) ---------- */
+const PIPE = {                                     // the example used in the paper's pipeline figure
+  prompt: [["A "],["boy",1],[" sitting on the ground in front of a "],["black motorcycle",3],[". To his right, a "],["wicker basket",2],[" holds folded towels."]],
+  layers: ["Boy","Basket","Motorcycle","Wall and ground"]
+};
+const PN = 4, PG = 6, PT = [3, 6, 10, 17];         // layers, slots per side, positions unmasked per round
+const P_TOKX = [350, 384, 418, 452], P_GX = [590, 678, 766, 854], P_GY = 64, P_CP = 13, P_GW = 76;
+const pq = sel => document.querySelectorAll("#pipe " + sel);
+const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
+const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
+let pipeCols = null, pStage = 0, pBusy = false, pPaused = false, pAuto = false;
+
+function pipeSVG(){
+  const h = HUES, out = [];
+  const tok = (x, cls) => '<rect class="pv pop tok ' + cls + '" x="' + x + '" y="70" width="26" height="26" rx="5"/>';
+  out.push('<svg viewBox="0 0 1000 600" role="img" aria-label="Animated diagram of the Compose-In-Mind pipeline: global prior generation, local prior generation and pixel rendering">');
+  out.push('<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8fad"/></marker>' +
+           '<pattern id="chk" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#eceef4"/><rect width="5" height="5" fill="#dcdfe9"/><rect x="5" y="5" width="5" height="5" fill="#dcdfe9"/></pattern></defs>');
+  // (a) inputs and global priors
+  out.push('<text class="zt" x="40" y="24">(a) Global prior generation</text>');
+  for (let k = 0; k < 5; k++) out.push(tok(40 + 34*k, "txt"));
+  for (let k = 0; k < 3; k++) out.push(tok(226 + 34*k, "img imgt"));
+  out.push('<text class="pv txtl" x="121" y="58" text-anchor="middle">instruction</text><text class="pv imgl" x="273" y="58" text-anchor="middle">image (optional)</text>');
+  for (let i = 0; i < PN; i++) {
+    out.push('<rect class="pv pop tok g' + i + '" x="' + P_TOKX[i] + '" y="70" width="26" height="26" rx="5" style="fill:' + h[i] + ';stroke:#fff"/>');
+    out.push('<text class="pv g' + i + '" x="' + (P_TOKX[i] + 13) + '" y="58" text-anchor="middle" style="fill:' + h[i] + '">G' + sub(i+1) + '</text>');
+    out.push('<path class="ar ag' + i + '" d="M' + (P_TOKX[i] + 13) + ',186 V104" marker-end="url(#ah)"/>');
+    out.push('<rect class="fly fly' + i + '" x="' + P_TOKX[i] + '" y="70" width="26" height="26" rx="5" style="fill:' + h[i] + '"/>');
+  }
+  out.push(tok(500, "sw swt") + '<text class="pv swt" x="516" y="58" text-anchor="middle" style="fill:#1b78a8">&lt;switch&gt;</text><path class="ar asw" d="M513,186 V104" marker-end="url(#ah)"/>');
+  out.push('<path class="ar atxt" d="M121,104 V184" marker-end="url(#ah)"/><path class="ar aimg" d="M273,104 V184" marker-end="url(#ah)"/>');
+  // VLM composer
+  out.push('<rect class="box vlm" x="40" y="190" width="900" height="70" rx="14"/><text class="big" x="490" y="235" text-anchor="middle">VLM Composer</text>' +
+           '<text class="lbl" x="200" y="230" text-anchor="middle">autoregressive</text><text class="lbl" x="790" y="230" text-anchor="middle">bidirectional</text>');
+  // (b) local prior grids
+  out.push('<text class="zt" x="590" y="24">(b) Local prior generation</text>');
+  for (let i = 0; i < PN; i++) {
+    out.push('<g class="pv grid gr' + i + '"><text x="' + (P_GX[i] + P_GW/2) + '" y="54" text-anchor="middle" style="fill:' + h[i] + '">Layer ' + (i+1) + '</text>');
+    for (let c = 0; c < PG*PG; c++) out.push('<rect class="cell c' + c + '" x="' + (P_GX[i] + P_CP*(c % PG)) + '" y="' + (P_GY + P_CP*((c / PG) | 0)) + '" width="11" height="11" rx="2"/>');
+    out.push('</g><path class="ar abi" d="M' + (P_GX[i] + P_GW/2) + ',150 V184" marker-start="url(#ah)" marker-end="url(#ah)"/>');
+  }
+  // group denoising head
+  out.push('<path class="ar ahid" d="M760,262 V312" marker-end="url(#ah)"/>');
+  out.push('<rect class="box head" x="590" y="318" width="340" height="112" rx="12"/><text class="lbl" x="760" y="344" text-anchor="middle">Spatially aligned group denoising</text><text x="760" y="362" text-anchor="middle">flow-matching head · one slot per layer</text>');
+  out.push('<text class="pv hin" x="622" y="398" text-anchor="middle" style="font-size:15px;fill:var(--amber)">ε</text>');
+  for (let i = 0; i < PN; i++) {
+    out.push('<rect class="pv hin noise" x="' + (638 + 24*i) + '" y="385" width="18" height="18" rx="3"/>');
+    out.push('<rect class="pv hout" x="' + (806 + 24*i) + '" y="385" width="18" height="18" rx="3" style="fill:' + h[i] + ';stroke:#fff"/>');
+  }
+  out.push('<path class="ar ahead" d="M742,394 H796" marker-end="url(#ah)"/>');
+  out.push('<path class="ar aback" d="M932,374 C996,374 996,104 938,104" marker-end="url(#ah)"/>');
+  // (c) pixel rendering
+  out.push('<text class="zt" x="40" y="312">(c) Pixel rendering</text>');
+  for (let i = PN - 1; i >= 0; i--) out.push('<rect class="pv mini" x="' + (44 + 8*(PN-1-i)) + '" y="' + (338 + 7*(PN-1-i)) + '" width="44" height="44" rx="4" style="fill:#ffffff;stroke:' + h[i] + ';stroke-width:1.5"/>');
+  out.push('<text class="pv mini" x="78" y="424" text-anchor="middle">completed priors</text>');
+  out.push('<path class="ar ar1" d="M120,376 H144" marker-end="url(#ah)"/><rect class="box rend" x="150" y="340" width="150" height="72" rx="12"/><text class="lbl" x="225" y="372" text-anchor="middle">Layer-wise</text><text class="lbl" x="225" y="390" text-anchor="middle">pixel renderer</text><path class="ar ar2" d="M302,376 H324" marker-end="url(#ah)"/>');
+  for (let i = 0; i < PN; i++) {
+    const x = 330 + 58*i;
+    out.push('<g class="pv pop th' + i + '"><rect x="' + x + '" y="350" width="52" height="52" rx="4" fill="url(#chk)"/><image href="img/pipe_' + (i+1) + '.webp" x="' + x + '" y="350" width="52" height="52"/><rect x="' + x + '" y="350" width="52" height="52" rx="4" fill="none" stroke="' + h[i] + '" stroke-width="1.5"/><text x="' + (x + 26) + '" y="420" text-anchor="middle" style="fill:' + h[i] + ';font-size:11px">RGBA ' + (i+1) + '</text></g>');
+  }
+  out.push('<path class="ar ac" d="M443,430 V460" marker-end="url(#ah)"/><g class="pv pop comp"><image href="img/pipe_comp.webp" x="383" y="468" width="120" height="120"/><rect x="383" y="468" width="120" height="120" rx="5" fill="none" stroke="var(--acc)" stroke-width="1.5"/><text x="372" y="524" text-anchor="end">α-composite</text><text x="372" y="542" text-anchor="end">Σ αᵢ = 1</text></g>');
+  // legend
+  out.push('<g class="legend"><rect class="cell" x="48" y="478" width="13" height="13" rx="2"/><text x="70" y="489">masked slot</text><rect class="cell sel" x="48" y="502" width="13" height="13" rx="2"/><text x="70" y="513">selected this round</text><rect x="48" y="526" width="13" height="13" rx="2" fill="#7c8496" stroke="rgba(0,0,0,.18)"/><text x="70" y="537">committed latent</text></g>');
+  out.push('</svg>');
+  return out.join("");
+}
+
+function loadPipeCols(){                 // slot colours come from the real layers, downsampled to the grid
+  if (pipeCols) return Promise.resolve(pipeCols);
+  return Promise.all(PIPE.layers.map((_, i) => new Promise(res => {
+    const im = new Image();
+    im.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = PG; const x = c.getContext("2d"); x.drawImage(im, 0, 0, PG, PG); res(x.getImageData(0, 0, PG, PG).data); } catch (e) { res(null); } };
+    im.onerror = () => res(null);
+    im.src = "img/pipe_" + (i+1) + ".webp";
+  }))).then(c => (pipeCols = c));
+}
+function commitCells(batch){
+  for (let l = 0; l < PN; l++) for (const c of batch) {
+    const el = document.querySelector("#pipe .gr" + l + " .c" + c), d = pipeCols && pipeCols[l], rgb = hex2rgb(HUES[l]);
+    el.classList.remove("sel");
+    if (d && d[c*4+3] > 16) { el.style.fill = "rgb(" + d[c*4] + "," + d[c*4+1] + "," + d[c*4+2] + ")"; el.style.fillOpacity = (0.45 + 0.55 * d[c*4+3] / 255).toFixed(2); el.style.stroke = "rgba(0,0,0,.18)"; }
+    else { el.style.fill = "rgba(" + rgb + ",.14)"; el.style.stroke = "rgba(" + rgb + ",.55)"; }
+  }
+}
+
+/* Each stage is a function of a context: sl(ms) waits (and honours pause), live(sel, ms) runs an arrow.
+   With ctx.fast the stage only sets its end state, which is how the player jumps to any stage. */
+const PIPE_STAGES = [
+  async x => {                                   // 1. encode
+    if (!x.fast) detail("text tokens → VLM");
+    pon(".txtl");
+    for (const t of pq(".txt")) { t.classList.add("on"); await x.sl(150); }
+    await x.sl(300);
+    pon(".imgt"); pon(".imgl");
+    if (!x.fast) { detail("image tokens follow for decomposition and editing"); pcls(".vlm", "hot"); }
+    await Promise.all([x.live(".atxt", 1500), x.live(".aimg", 1500)]);
+    pcls(".vlm", "hot", false);
+  },
+  async x => {                                   // 2. autoregressive global priors
+    for (let i = 0; i < PN; i++) {
+      if (!x.fast) { detail("predict G" + sub(i+1) + " · " + PIPE.layers[i].toLowerCase() + (i === 0 ? " (nearest)" : i === PN-1 ? " (background)" : "")); pcls(".vlm", "hot"); }
+      await x.live(".ag" + i, 900);
+      pon(".g" + i);
+      await x.sl(700);
+    }
+    if (!x.fast) detail("<switch> · global composition ends");
+    await x.live(".asw", 800); pon(".swt");
+    pcls(".vlm", "hot", false);
+    await x.sl(500);
+  },
+  async x => {                                   // 3. initialise local priors
+    if (!x.fast) detail("slot = [MASK] + position + layer id + projected Gᵢ");
+    for (let i = 0; i < PN; i++) {
+      if (!x.fast) {
+        const f = document.querySelector("#pipe .fly" + i);
+        f.style.opacity = 1;
+        await x.sl(60);
+        f.style.transform = "translate(" + (P_GX[i] + P_GW/2 - 13 - P_TOKX[i]) + "px," + (P_GY + P_GW/2 - 13 - 70) + "px) scale(2.2)";
+        await x.sl(800);
+        f.style.opacity = 0;
+      }
+      pon(".gr" + i);
+      await x.sl(450);
+    }
+  },
+  async x => {                                   // 4. rounds of unmasking with group denoising
+    pon(".abi"); pon(".ahid"); pon(".aback"); pon(".ahead");
+    const all = [...Array(PG*PG).keys()];
+    if (x.fast) { commitCells(all); return; }
+    const order = all.sort(() => Math.random() - 0.5);
+    let done = 0;
+    for (let t = 0; t < PT.length; t++) {
+      const batch = order.slice(done, done + PT[t]); done += PT[t];
+      const k = t === 0 ? 1.25 : 1, tag = "round " + (t+1) + " / " + PT.length + " · ";
+      detail(tag + "select " + batch.length + " confident positions in every layer");
+      for (let l = 0; l < PN; l++) for (const c of batch) document.querySelector("#pipe .gr" + l + " .c" + c).classList.add("sel");
+      pcls(".vlm", "hot");
+      await x.live(".abi", 1300 * k);
+      detail(tag + "hidden states → flow-matching head");
+      await x.live(".ahid", 900 * k);
+      pcls(".vlm", "hot", false);
+      detail(tag + "denoise the cross-layer slot group jointly");
+      pcls(".head", "hot"); pon(".hin");
+      await x.live(".ahead", 1200 * k);
+      pon(".hout");
+      await x.sl(700 * k);
+      detail(tag + "write back · these slots stay fixed");
+      await x.live(".aback", 1000 * k);
+      commitCells(batch);
+      pon(".hin", false); pon(".hout", false); pcls(".head", "hot", false);
+      await x.sl(800 * k);
+    }
+  },
+  async x => {                                   // 5. render and compose
+    if (!x.fast) detail("completed prior grids condition the renderer");
+    pon(".mini");
+    await x.sl(800);
+    if (!x.fast) pcls(".rend", "hot");
+    await x.live(".ar1", 1100);
+    await x.live(".ar2", 700);
+    for (let i = PN - 1; i >= 0; i--) { if (!x.fast) detail("render layer " + (i+1) + " · " + PIPE.layers[i].toLowerCase()); pon(".th" + i); await x.sl(750); }
+    pcls(".rend", "hot", false);
+    if (!x.fast) detail("α-weighted sum of the layers");
+    await x.live(".ac", 1000);
+    pon(".comp");
+    await x.sl(500);
+    detail("layered image");
+  }
+];
+
+function playerUI(){
+  $("pprev").disabled = pStage === 0;
+  $("ppause").disabled = !pBusy;
+  $("ppause").textContent = pPaused ? "Resume" : "Pause";
+  const last = pStage === PIPE_STAGES.length - 1;
+  $("pnext").textContent = last ? "Start over" : "Next stage →";
+  $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + PIPE_STAGES.length;
+}
+async function runFrom(k){
+  const my = ++run; pPaused = false; finished = false;
+  stage.classList.add("pipe-mode");
+  $("io").classList.remove("has-input");
+  promptNodes(PIPE.prompt).forEach(p => p.node.textContent = p.text);
+  const box = $("pipe");
+  box.innerHTML = pipeSVG();
+  const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
+  const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async sel => { pon(sel); } };
+  const slow = { fast: false, sl: wait, live: async (sel, ms) => { pon(sel); pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
+  try {
+    await loadPipeCols();
+    if (my !== run) return;
+    box.classList.add("instant");
+    for (let j = 0; j < k; j++) await PIPE_STAGES[j](fast);
+    void box.offsetWidth;
+    box.classList.remove("instant");
+    for (let j = k; j < PIPE_STAGES.length; j++) {
+      pStage = j; pBusy = true; setStep(j, ""); playerUI();
+      await wait(350);
+      await PIPE_STAGES[j](slow);
+      pBusy = false; playerUI();
+      if (!pAuto || j === PIPE_STAGES.length - 1) break;
+      await wait(1400);
+    }
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+function pipeFinal(){                    // reduced motion: the finished diagram, no playback
+  const my = ++run;
+  stage.classList.add("pipe-mode");
+  $("io").classList.remove("has-input");
+  promptNodes(PIPE.prompt).forEach(p => p.node.textContent = p.text);
+  $("pipe").innerHTML = pipeSVG();
+  const fast = { fast: true, sl: async () => {}, live: async sel => { pon(sel); } };
+  loadPipeCols().then(async () => { if (my !== run) return; for (const st of PIPE_STAGES) await st(fast); });
+  pStage = PIPE_STAGES.length - 1; pBusy = false; setStep(pStage, "layered image"); playerUI();
+}
+$("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
+$("pagain").addEventListener("click", () => runFrom(pStage));
+$("pnext").addEventListener("click", () => runFrom(pStage === PIPE_STAGES.length - 1 ? 0 : pStage + 1));
+$("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
+$("pauto").addEventListener("change", e => {
+  pAuto = e.target.checked; playerUI();
+  if (pAuto && !pBusy && pStage < PIPE_STAGES.length - 1) runFrom(pStage + 1);
+});
+[...$("steps").children].forEach((li, i) => li.addEventListener("click", () => { if (task === "pipe") runFrom(i); }));
+const start = () => task === "pipe" ? (reduced ? pipeFinal() : runFrom(0)) : (reduced ? showFinal() : play());
+
+/* ---------- controls ---------- */
+function selectTask(t, push){
+  if (t !== "pipe" && !SCENES[t]) t = "gen";
+  task = t; document.body.dataset.task = t;
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  stage.classList.toggle("pipe-mode", t === "pipe");
+  setStepTexts(t === "pipe" ? PIPE_STEPS : DEMO_STEPS);
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.task === t));
+  if (push) { try { history.replaceState(null, "", "#" + ({gen:"generate",dec:"decompose",edit:"edit",pipe:"pipeline"})[t]); } catch (e) {} }
+  start();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => selectTask(b.dataset.task, true)));
+$("pipebtn").addEventListener("click", () => selectTask("pipe", true));
+$("replay").addEventListener("click", start);
+$("spread").addEventListener("input", e => {
+  const v = e.target.value / 100;
+  tgt.sp = v; rig.classList.remove("composed");
+  if (v > 0.05 && Math.abs(tgt.ry) < 8) { tgt.ry = 32; tgt.rx = -7; }
+  $("toggleview").textContent = v > 0.3 ? "Stack layers" : "Explode layers";
+  syncResult();
+});
+$("toggleview").addEventListener("click", () => {
+  rig.classList.remove("composed");
+  if (tgt.sp > 0.3) setView(...FLAT); else setView(...EXPLODED);
+  syncResult();
+});
+
+let px = 0, py = 0;
+stage.addEventListener("pointerdown", e => {
+  if (e.target.closest(".tokens") || task === "pipe") return;
+  dragging = true; px = e.clientX; py = e.clientY;
+  stage.classList.add("dragging"); stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener("pointermove", e => {
+  if (!dragging) {
+    if (e.pointerType === "mouse" && !reduced) {
+      const r = stage.getBoundingClientRect();
+      hov.tx = ((e.clientX - r.left) / r.width - .5) * 9;
+      hov.ty = -((e.clientY - r.top) / r.height - .5) * 6;
+    }
+    return;
+  }
+  tgt.ry = clamp(tgt.ry + (e.clientX - px) * 0.32, -78, 78);
+  tgt.rx = clamp(tgt.rx - (e.clientY - py) * 0.22, -38, 38);
+  px = e.clientX; py = e.clientY;
+});
+const endDrag = () => { dragging = false; stage.classList.remove("dragging"); };
+stage.addEventListener("pointerleave", () => { hov.tx = hov.ty = 0; });
+stage.addEventListener("pointerup", endDrag);
+stage.addEventListener("pointercancel", endDrag);
+addEventListener("resize", () => { if (task !== "pipe") layout(); });
+
+/* ---------- boot ---------- */
+const fromHash = () => ({ "#decompose": "dec", "#edit": "edit", "#pipeline": "pipe" })[location.hash] || "gen";
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== task) selectTask(t, false); });
+requestAnimationFrame(frame);
+selectTask(fromHash(), false);
+</script>
+<script>
+// Opened from disk or a local server: point the cross-page links at the local files instead of the hosted pages.
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  document.querySelectorAll("a[data-local]").forEach(a => { a.href = a.dataset.local; if (a.dataset.same) a.removeAttribute("target"); });
+}
+</script>
+</body>
+</html>

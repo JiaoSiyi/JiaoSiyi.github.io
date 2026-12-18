@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siyi Jiao</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout: the classic academic home page. Name, short bio beside a portrait, then a publication list with a small animated thumbnail on the left of each entry. */
+:root{
+  color-scheme:light;
+  --font-body:"EB Garamond",Georgia,"Times New Roman",serif;
+  --font-mono:"DM Mono","Courier New",monospace;
+  --bg:#f7f6f2; --ink:#1a1a18; --muted:#6b6b60; --rule:#d8d8cc; --link:#1a5fb4; --accent:#b85c38;
+  --thumb:clamp(180px,28%,220px);
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:50px auto;padding:0 80px 60px;max-width:900px;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.58;-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:none}
+a:hover,a:focus-visible{color:var(--accent);text-decoration:underline}
+p{margin:.4em 0 .6em}
+sub{font-size:.72em;line-height:0}
+
+.name{margin:0 0 .5em;text-align:center;font-weight:400;font-size:32px;line-height:1.2}
+.me{display:grid;grid-template-columns:minmax(0,72fr) minmax(0,28fr);gap:22px;align-items:start}
+.me .col{align-self:center}
+.photo{margin:0}
+.photo img{display:block;width:100%;height:auto;border-radius:4px}
+.social{display:flex;justify-content:center;flex-wrap:wrap;gap:.6em;margin:.8em 0 .6em}
+.social .sep{color:#666}
+
+h2{margin:1.6rem 0 .2em;font-family:var(--font-mono);font-weight:400;font-size:.9rem;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+h2::before{content:"";display:block;border-top:1px solid var(--rule);margin:0 0 .45rem}
+.legend{margin:0 0 .22em;font-size:.82rem;line-height:1.3;color:var(--muted)}
+
+.pubs{list-style:none;margin:.2em 0 .55em;padding:0}
+.pub{display:flex;align-items:center;gap:1rem;margin:.78rem 0}
+.thumb{flex:none;width:var(--thumb);aspect-ratio:16/10;position:relative;overflow:hidden;display:grid;align-content:center;gap:5px;border-radius:6px;background:#fff;border:1px solid #e6e6e6;box-shadow:0 1px 2px rgba(0,0,0,.08);padding:6px}
+.body{flex:1;min-width:0}
+.title{font-size:1.05em;font-weight:700;line-height:1.35;margin-bottom:.25em}
+.meta{line-height:1.48}
+.meta b{font-weight:700;text-decoration:underline}
+.links{margin-top:.15em;display:flex;flex-wrap:wrap;gap:0 .5em;font-family:var(--font-mono);font-size:.78em}
+
+/* Compose-In-Mind: the photo splits into RGBA layers, the man's layer leaves, the rest compose again */
+.ed{position:absolute;inset:6px;display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center}
+.ed .stage{height:100%;aspect-ratio:1;perspective:520px;display:grid;place-items:center}
+.ed .rig{position:relative;width:78%;aspect-ratio:1;transform-style:preserve-3d;animation:etilt 10s ease-in-out infinite}
+.ed .rig img{position:absolute;inset:0;width:100%;height:100%;border-radius:3px;outline:1.5px solid transparent;background:transparent;animation:eapart 10s ease-in-out infinite}
+.ed .rig img.man{animation-name:eout}
+@keyframes etilt{0%,8%,74%,100%{transform:none}24%,60%{transform:rotateX(-10deg) rotateY(42deg)}}
+@keyframes eapart{0%,8%,74%,100%{transform:translateZ(0);outline-color:transparent;background:transparent}24%,60%{transform:translateZ(calc(var(--k)*13px));outline-color:color-mix(in srgb,var(--h) 85%,transparent);background:color-mix(in srgb,var(--h) 7%,transparent)}}
+@keyframes eout{0%,8%{transform:translateZ(0);outline-color:transparent;opacity:1}24%,32%{transform:translateZ(calc(var(--k)*13px));outline-color:color-mix(in srgb,var(--h) 85%,transparent);opacity:1}46%{transform:translateZ(calc(var(--k)*13px)) translateY(-75%);outline-color:color-mix(in srgb,var(--h) 85%,transparent);opacity:0}97%{transform:translateZ(0);opacity:0}100%{transform:translateZ(0);outline-color:transparent;opacity:1}}
+.ed .say{position:relative;height:100%}
+.ed .say p{position:absolute;left:0;right:0;top:50%;margin:0;transform:translateY(-50%);font-family:var(--font-mono);font-size:9.5px;line-height:1.35;color:var(--ink);opacity:0;animation:var(--a) 10s linear infinite}
+.ed .say p b{display:block;font-weight:400;color:#6650d8;margin-bottom:2px}
+@keyframes es1{0%,1%{opacity:0}4%,32%{opacity:1}35%,100%{opacity:0}}
+@keyframes es2{0%,34%{opacity:0}37%,66%{opacity:1}69%,100%{opacity:0}}
+@keyframes es3{0%,68%{opacity:0}71%,96%{opacity:1}99%,100%{opacity:0}}
+
+/* PadCaptioner: one long chain against several short ones */
+.frames{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.frames img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:2px}
+.lanes{display:grid;gap:3px}
+.lanes span{font-family:var(--font-mono);font-size:8.5px;line-height:1.2;color:var(--muted)}
+.track{height:6px;border-radius:3px;background:#ecebe5;overflow:hidden}
+.track i{display:block;height:100%;border-radius:3px;transform-origin:left;transform:scaleX(0)}
+.seq i{background:#a9a89c;animation:fill 8s linear infinite}
+.par i{background:#2f6fd6;width:var(--w);animation:fillp 8s linear infinite}
+@keyframes fill{0%,4%{transform:scaleX(0)}88%,100%{transform:scaleX(1)}}
+@keyframes fillp{0%,10%{transform:scaleX(0)}32%,100%{transform:scaleX(1)}}
+
+/* MP-Mat: one image equals the sum of its planes */
+.eq{display:grid;gap:3px;justify-items:center}
+.eq > img{width:50%;border-radius:3px;display:block}
+.planes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:100%}
+.planes img{display:block;width:100%;border-radius:3px;outline:1px solid #e6e6e6;animation:drop 7s ease-in-out infinite;animation-delay:calc(var(--i)*.3s)}
+.planes .ck{background:repeating-conic-gradient(#e6e8ee 0 25%,#fff 0 50%) 0 0/10px 10px}
+@keyframes drop{0%,8%{opacity:0;transform:translateY(-10px)}22%,90%{opacity:1;transform:none}100%{opacity:0}}
+
+/* DFIMat: a click on one person, then that person's matte */
+.thumb.fill{padding:2px}
+.c2m{position:absolute;inset:2px;border-radius:4px;overflow:hidden;background:#000}
+.c2m img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.c2m .hl{mix-blend-mode:screen;animation:hl 7s ease-in-out infinite}
+.c2m .mat{animation:wipe 7s ease-in-out infinite}
+.c2m .ring{position:absolute;left:46.9%;top:70.7%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #fff;animation:ringh 7s ease-out infinite}
+@keyframes ringh{0%,6%{opacity:0;transform:scale(.4)}10%{opacity:1;transform:scale(.6)}24%,100%{opacity:0;transform:scale(1.7)}}
+@keyframes hl{0%,16%{opacity:0}28%,50%{opacity:1}60%,100%{opacity:0}}
+@keyframes wipe{0%,52%{clip-path:inset(0 0 100% 0)}66%,92%{clip-path:inset(0)}100%{clip-path:inset(0 0 100% 0)}}
+
+/* Praxis: one rule's state carried along the agent's steps */
+.life{display:grid;grid-template-columns:repeat(8,1fr);gap:5px 3px;font-family:var(--font-mono);font-size:8.5px;line-height:1}
+.life span{height:15px;border-radius:4px;display:grid;place-items:center;background:#ecebe5;color:var(--muted);white-space:nowrap;overflow:hidden}
+.life .n{border-radius:50%;width:15px;justify-self:center}
+.life .pen{grid-column:2/8;background:#b7791f;color:#fff;transform-origin:left;animation:grow 7s ease-in-out infinite}
+.life .sat{background:#0f8a6d;color:#fff;animation:late 7s ease-in-out infinite}
+.life .req{grid-column:6/8;background:#b03a6e;color:#fff}
+.life .bad{background:#d23b3b;color:#fff}
+.life .off{opacity:.4}
+@keyframes grow{0%,8%{transform:scaleX(0)}45%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes late{0%,50%{opacity:0}60%,92%{opacity:1}100%{opacity:0}}
+
+footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
+
+@media (max-width:720px){
+  body{margin:28px auto;padding:0 20px 40px}
+  .me{grid-template-columns:1fr}
+  .photo{width:170px;margin:0 auto;order:-1}
+  .pub{flex-direction:column;align-items:flex-start;gap:.5rem;margin:1.4rem 0}
+  .thumb{width:min(100%,300px)}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none !important}
+  .ed .rig img.man{opacity:0}
+  .ed .say p:last-child{opacity:1}
+  .track i,.life .pen{transform:none}
+  .c2m .hl{opacity:1}
+  .c2m .mat{display:none}
+  .c2m .ring{opacity:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="name">Siyi Jiao</h1>
+  <div class="me">
+    <div class="col">
+      <p>I am a PhD student in Computer Science at the <a target="_blank" rel="noopener" href="https://www.nus.edu.sg/">National University of Singapore (NUS)</a>, affiliated with the <a target="_blank" rel="noopener" href="https://www.comp.nus.edu.sg/">School of Computing</a> and the <a target="_blank" rel="noopener" href="https://ids.nus.edu.sg/">Institute of Data Science (IDS)</a>. I am supervised by <a target="_blank" rel="noopener" href="https://www.comp.nus.edu.sg/~ngsk/">Prof. See-Kiong Ng</a> and work closely with <a target="_blank" rel="noopener" href="https://zjhzjh123.github.io/">Prof. Jiaheng Zhang</a>. Previously, I received my M.Phil. degree in Artificial Intelligence from the <a target="_blank" rel="noopener" href="https://en-aia.hust.edu.cn/">School of Artificial Intelligence and Automation</a>, <a target="_blank" rel="noopener" href="https://english.hust.edu.cn/">Huazhong University of Science and Technology (HUST)</a>, where I was supervised by <a target="_blank" rel="noopener" href="https://en-aia.hust.edu.cn/info/1030/1282.htm">Prof. Nong Sang</a> and collaborated with <a target="_blank" rel="noopener" href="https://en-aia.hust.edu.cn/info/1030/1085.htm">Prof. Changxin Gao</a>.</p>
+    <p>I work on visual generative modeling, multimodal learning, and controllable image generation and editing.</p>
+      <div class="social">
+        <a href="mailto:siyijiao@u.nus.edu">Email</a>
+        <span class="sep">|</span>
+        <a target="_blank" rel="noopener" href="https://github.com/JiaoSiyi">Github</a>
+        <span class="sep">|</span>
+        <a target="_blank" rel="noopener" href="https://www.linkedin.com/in/siyi-jiao-31735528b/">LinkedIn</a>
+      </div>
+    </div>
+    <figure class="photo"><img src="img/me.webp" alt="Portrait of Siyi Jiao" width="520" height="715"></figure>
+  </div>
+</header>
+
+<main>
+  <h2>Publications</h2>
+  <p class="legend">(*: equal contribution, †: project lead, ‡: corresponding author)</p>
+
+  <ul class="pubs">
+    <li class="pub" id="com">
+      <div class="thumb" role="img" aria-label="A photo of a lakeside splits into six RGBA layers; the layer with the man is taken out and the rest compose into the edited photo">
+        <div class="ed"><div class="stage"><div class="rig"><img src="img/com_L0.webp" alt="" style="--k:-2.5;--h:#6f7fa0"><img src="img/com_L1.webp" alt="" style="--k:-1.5;--h:#4d8f8f"><img src="img/com_L2.webp" alt="" style="--k:-0.5;--h:#8c9a4e"><img src="img/com_L3.webp" alt="" style="--k:0.5;--h:#4f79a8"><img src="img/com_L4.webp" alt="" class="man" style="--k:1.5;--h:#a35d7f"><img src="img/com_L5.webp" alt="" style="--k:2.5;--h:#c08a3e"></div></div><div class="say"><p style="--a:es1"><b>decompose</b>photo → 6 RGBA layers</p><p style="--a:es2"><b>edit</b>“Remove the man.”</p><p style="--a:es3"><b>compose</b>the other layers stay untouched</p></div></div>
+      </div>
+      <div class="body">
+        <div class="title">Compose-In-Mind: Repurposing VLMs as Geometry-Aware Latent Scene Composers for Unified Layered Image Generation, Decomposition, and Editing</div>
+        <div class="meta"><b>Siyi Jiao</b>, Wenzheng Zeng, Jiaheng Zhang, See-Kiong Ng<br><em>AAAI 2027</em></div>
+        <div class="links"><a href="compose-in-mind/" target="_blank" rel="noopener">[Demo]</a></div>
+      </div>
+    </li>
+
+    <li class="pub" id="padcaptioner">
+      <div class="thumb" role="img" aria-label="One long sequential decoding chain compared with four short chains that run in parallel">
+        <div class="frames"><img src="img/pc_01.webp" alt=""><img src="img/pc_03.webp" alt=""><img src="img/pc_06.webp" alt=""><img src="img/pc_09.webp" alt=""><img src="img/pc_14.webp" alt=""></div>
+        <div class="lanes seq"><span>token by token</span><div class="track"><i></i></div></div>
+        <div class="lanes par"><span>PadCaptioner: all events at once</span>
+          <div class="track"><i style="--w:62%"></i></div><div class="track"><i style="--w:38%"></i></div><div class="track"><i style="--w:100%"></i></div><div class="track"><i style="--w:74%"></i></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="title">Parallelized Autoregressive Decoding for Omni-Modal Dense Video Captioning</div>
+        <div class="meta">Wenzheng Zeng, <b>Siyi Jiao</b>, Chen Gao, Hwee Tou Ng‡, Mike Zheng Shou‡<br><em>ECCV 2026</em></div>
+        <div class="links"><a target="_blank" rel="noopener" href="https://arxiv.org/pdf/2607.02963v1">[Paper]</a> <a target="_blank" rel="noopener" href="https://github.com/showlab/PadCaptioner">[Code]</a> <a target="_blank" rel="noopener" href="https://eccv.ecva.net/virtual/2026/poster/5745">[ECCV Page]</a> <a href="padcaptioner/" target="_blank" rel="noopener">[Demo]</a></div>
+      </div>
+    </li>
+
+    <li class="pub" id="mpmat">
+      <div class="thumb" role="img" aria-label="A beach photo shown as the sum of a background plane and two person planes">
+        <div class="eq">
+          <img src="img/mp_in.webp" alt="">
+          <div class="planes"><img src="img/mp_bg.webp" alt="" style="--i:0"><img class="ck" src="img/mp_2.webp" alt="" style="--i:1"><img class="ck" src="img/mp_1.webp" alt="" style="--i:2"></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="title">MP-Mat: A 3D and Instance-Aware Human Matting and Editing Framework with Multiplane Representation</div>
+        <div class="meta"><b>Siyi Jiao*</b>, Wenzheng Zeng*†, Yerong Li, Huayu Zhang, Changxin Gao, Nong Sang‡, Mike Zheng Shou‡<br><em>ICLR 2025</em></div>
+        <div class="links"><a target="_blank" rel="noopener" href="https://arxiv.org/pdf/2504.14606">[Paper]</a> <a href="mpmat/" target="_blank" rel="noopener">[Demo]</a></div>
+      </div>
+    </li>
+
+    <li class="pub" id="dfimat">
+      <div class="thumb fill" role="img" aria-label="A click on one of four students highlights that student, then shows the alpha matte">
+        <div class="c2m"><img src="img/df_in.webp" alt=""><img class="hl" src="img/df_hl.webp" alt=""><span class="ring"></span><img class="mat" src="img/df_out.webp" alt=""></div>
+      </div>
+      <div class="body">
+        <div class="title">DFIMat: Decoupled Flexible Interactive Matting in Multi-Person Scenarios</div>
+        <div class="meta"><b>Siyi Jiao*</b>, Wenzheng Zeng*, Changxin Gao, Nong Sang<br><em>ACCV 2024</em></div>
+        <div class="links"><a target="_blank" rel="noopener" href="https://arxiv.org/pdf/2410.09788">[Paper]</a> <a href="dfimat/" target="_blank" rel="noopener">[Demo]</a></div>
+      </div>
+    </li>
+  </ul>
+
+  <h2>Under Review</h2>
+  <ul class="pubs">
+    <li class="pub" id="praxis">
+      <div class="thumb" role="img" aria-label="A purchase-approval rule stays pending across eight agent steps; Praxis requests the approval at step six, while a verdict-only judge blocks the task">
+        <div class="life">
+          <span class="n">1</span><span class="n">2</span><span class="n">3</span><span class="n">4</span><span class="n">5</span><span class="n">6</span><span class="n">7</span><span class="n">8</span>
+          <span>–</span><span class="pen">rule pending</span><span class="sat">✓</span>
+          <span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span class="req">REQUIRE</span><span>✓</span>
+          <span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span class="bad">✕</span><span class="off">–</span><span class="off">–</span>
+        </div>
+      </div>
+      <div class="body">
+        <div class="title">Praxis: Policy-State Control for Lifecycle Guardrails of Web Agents</div>
+        <div class="meta"><b>Siyi Jiao</b> and collaborators<br><em>Under review, ICLR 2027</em></div>
+        <div class="links"><a target="_blank" rel="noopener" href="https://openreview.net/forum?id=F1PdFGnBPa">[OpenReview]</a> <a href="praxis/" target="_blank" rel="noopener">[Demo]</a></div>
+      </div>
+    </li>
+  </ul>
+</main>
+
+<footer>© Siyi Jiao</footer>
+
+</body>
+</html>

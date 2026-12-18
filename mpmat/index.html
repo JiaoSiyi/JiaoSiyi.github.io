@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP-Mat matting and editing demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* EB Garamond lacks subscript digits and letters: draw just those from a system serif. */
+@font-face{font-family:"SubFix";src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Georgia");unicode-range:U+1D62-1D6A,U+2080-209C}
+/* EB Garamond has a small x-height: scale running text up so small UI text stays readable. */
+body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
+h1,h2{font-size-adjust:none}
+.tabs button{white-space:nowrap;font-size-adjust:.43}
+/* Layout idea: a narrow reading column on the left explains the current view; the rest is one stage that shows either a 3D plane stack, a before/after slider, or the animated architecture diagram. */
+:root{
+  color-scheme: light;
+  --bg:#eef0f4;           /* stage */
+  --panel:#ffffff;        /* side column, cards */
+  --line:#d5d9e3;
+  --text:#1a1c2b;
+  --muted:#5c6078;
+  --acc:#c9501f;          /* the paper's teaser uses this orange */
+  --amber:#e9a514;
+  --field:#f4f5f8;
+  --arrow:#8a8fa8;
+  --dot:rgba(40,46,90,.10);
+  --fade:238,240,244;
+  --h1:#2b7bdc; --h2:#cc4a91; --h3:#119879; --h4:#7656ee;
+  --garamond:"SubFix","EB Garamond",Garamond,"Times New Roman",serif;
+  --display:var(--garamond);
+  --body:var(--garamond);
+  --mono:var(--garamond);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#f39a6b; --amber:#f6c95c;
+  --field:#11131b; --arrow:#8f93ad; --dot:rgba(255,255,255,.055); --fade:15,16,23;
+  --h1:#7fb6f7; --h2:#ea92c3; --h3:#63d0b6; --h4:#b9a0f5;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(300px,360px) 1fr;height:100%}
+
+/* ---------- side column ---------- */
+.side{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px 22px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.eyebrow{margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{margin:0;font-family:var(--display);font-weight:400;font-size:46px;line-height:1;text-wrap:balance}
+h1 em{color:var(--acc)}
+.lede{margin:12px 0 0;color:var(--muted);max-width:36ch}
+.label{margin:0 0 7px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pipebtn{width:100%;margin-top:-10px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
+.pipebtn:hover{color:var(--text);border-color:var(--acc)}
+.pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.about{margin:0;color:var(--muted);font-size:13.5px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;column-gap:8px;padding:8px;border-radius:8px;color:var(--muted);opacity:.6;transition:background .3s,color .3s,opacity .3s}
+.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:11px;padding-top:3px}
+.steps li strong{display:block;font-weight:600;font-size:14px;color:inherit}
+.steps li span{grid-column:2;font-size:12.5px;line-height:1.45;display:none}
+.steps li.done{opacity:.95}
+.steps li.done::before{content:"✓";color:var(--acc)}
+.steps li.active{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.steps li.active::before{color:var(--acc)}
+.steps li.active span{display:block;color:var(--muted)}
+.steps.open li{opacity:1;color:var(--text)}
+.steps.open li span{display:block;color:var(--muted)}
+.steps.click li{cursor:pointer}
+.steps.click li:hover{opacity:1;color:var(--text)}
+.controls{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row label{font-size:12.5px;color:var(--muted);white-space:nowrap}
+input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
+.btn{border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:8px;padding:7px 13px;font-weight:500;font-size:13px;transition:background .2s}
+.btn:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.btn.ghost{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);background:var(--field)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.pulse{animation:pulse 1.4s ease-in-out infinite}
+body:not([data-view="mat"]) .matonly{display:none}
+
+/* ---------- stage ---------- */
+.stage{position:relative;overflow:hidden;min-height:0;
+  background:radial-gradient(60% 55% at 50% 48%,color-mix(in srgb,var(--acc) 12%,transparent),transparent 70%),
+             radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.5px) 0 0/26px 26px,var(--bg)}
+.hud{position:absolute;left:24px;top:20px;right:24px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;pointer-events:none;z-index:3}
+.hud h2{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1.1}
+.hud p{margin:0;font-family:var(--mono);font-size:12px;color:var(--acc);text-align:right;min-height:1.5em}
+.view{position:absolute;inset:0;display:none}
+body[data-view="mat"] .v-mat,body[data-view="cmp"] .v-cmp,body[data-view="pipe"] .v-pipe{display:block}
+
+/* 3D plane stack */
+.v-mat{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.v-mat.dragging{cursor:grabbing}
+.scene{position:absolute;inset:0;perspective:1700px;perspective-origin:50% 46%}
+.rig{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.plane{--k:0;position:absolute;left:50%;top:46%;width:var(--pw);height:calc(var(--pw)/1.5);margin:calc(var(--pw)/-3) 0 0 calc(var(--pw)/-2);
+  transform:translateZ(calc(var(--k)*var(--gap)*1px));opacity:0;border-radius:6px;pointer-events:none;
+  outline:2.5px solid color-mix(in srgb,var(--hue) 85%,transparent);background:transparent;
+  box-shadow:0 0 46px -14px var(--hue);transition:opacity .6s,outline-color .6s,box-shadow .6s,background .6s}
+.plane.on{opacity:1}
+.plane.pop{animation:pop .55s cubic-bezier(.2,1.3,.4,1)}
+.plane.off{opacity:0 !important}
+.plane img{position:absolute;inset:0;width:100%;height:100%;border-radius:6px;transition:opacity .7s}
+.plane img.a{opacity:0}
+.rig.alpha .plane img.a{opacity:1}
+.rig.composed .plane{outline-color:transparent;box-shadow:none;background:transparent}
+.rig.composed .plane.bg{box-shadow:0 30px 80px -30px rgba(20,24,60,.55)}
+.rig.composed .tag{opacity:0}
+.plane.input{outline-color:var(--acc);box-shadow:0 0 60px -14px var(--acc)}
+.plane .scan{position:absolute;left:0;right:0;top:-20%;height:20%;opacity:0;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--acc) 55%,transparent) 70%,#fff 98%,transparent)}
+.plane .face{position:absolute;inset:0;overflow:hidden;border-radius:6px}
+.plane.scanning .scan{animation:scan 1.2s ease-in-out}
+.tag{position:absolute;left:0;top:100%;margin-top:9px;font-family:var(--mono);font-size:11px;color:var(--hue);white-space:nowrap;transition:opacity .4s}
+.bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(var(--fade),.96) 60%,transparent);cursor:default;z-index:3}
+.bottom .cap{flex:0 0 100%;margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 10px 5px 7px;font-size:12.5px;transition:border-color .2s,opacity .2s}
+.chip:hover{border-color:var(--hue)}
+.chip i{width:13px;height:13px;border-radius:3px;background:var(--hue)}
+.chip[aria-pressed="false"]{opacity:.5}
+.chip[aria-pressed="false"] span{text-decoration:line-through}
+.chip[aria-pressed="false"] i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hue)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.seg button{border:0;background:var(--panel);padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--text)}
+
+/* before / after slider */
+.v-cmp{display:none;place-items:center;padding:86px 24px 84px}
+body[data-view="cmp"] .v-cmp{display:grid}
+.cmp{--x:50%;position:relative;width:min(100%,calc((100vh - 200px)*var(--ar)));aspect-ratio:var(--ar);border-radius:10px;overflow:hidden;box-shadow:0 24px 70px -30px rgba(20,24,60,.6);outline:1px solid var(--line);background:var(--panel)}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+.cmp .before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+.cmp .bar{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none}
+.cmp .bar::after{content:"⇆";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;color:#1a1c2b;display:grid;place-items:center;font-size:15px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.cmp .lab{position:absolute;top:10px;padding:3px 9px;border-radius:6px;background:rgba(15,16,23,.72);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.06em;pointer-events:none}
+.cmp .lab.l{left:10px}.cmp .lab.r{right:10px}
+.cmp input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.cmp .ref{position:absolute;left:10px;bottom:10px;width:24%;border-radius:6px;overflow:hidden;outline:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.4);display:none;pointer-events:none}
+.cmp .ref img{position:static;width:100%;height:auto}
+.cmp .ref span{position:absolute;left:0;top:0;padding:2px 7px;background:rgba(15,16,23,.72);color:#fff;font-family:var(--mono);font-size:10px}
+.cmp.hasref .ref{display:block}
+
+/* dragging: a hand picks the person up and carries them */
+.v-drag{display:none;place-items:center;padding:86px 24px 84px}
+body[data-view="drag"] .v-drag{display:grid}
+.dbox{position:relative;width:min(100%,calc((100vh - 200px)*var(--ar)));aspect-ratio:var(--ar);border-radius:10px;overflow:hidden;box-shadow:0 24px 70px -30px rgba(20,24,60,.6);outline:1px solid var(--line);background:var(--panel)}
+.dbox .base{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .7s}
+.dbox .base.on{opacity:1}
+.dbox .ref{position:absolute;left:1.5%;top:66.8%;width:26%;aspect-ratio:4/3;border-radius:6px;overflow:hidden;outline:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.4);display:none}
+.dbox .ref img{width:100%;height:100%;display:block}
+.dbox .ref span{position:absolute;left:0;top:0;padding:2px 7px;background:rgba(15,16,23,.72);color:#fff;font-family:var(--mono);font-size:10px}
+.dbox.hasref .ref{display:block}
+.dbox .spr{position:absolute;opacity:0;transition:opacity .35s,filter .35s;filter:drop-shadow(0 0 0 rgba(0,0,0,0));pointer-events:none}
+.dbox .spr.on{opacity:1}
+.dbox .spr.lift{filter:drop-shadow(0 16px 14px rgba(0,0,0,.45))}
+.hand{position:absolute;width:46px;height:56px;margin:-22px 0 0 -23px;opacity:0;transition:opacity .4s,transform .2s;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+.hand.on{opacity:1}
+.hand svg{width:100%;height:100%;display:block}
+.hand .closed{display:none}
+.hand.grab{transform:scale(.9)}
+.hand.grab .open{display:none}
+.hand.grab .closed{display:block}
+.dbox .lab{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:6px;background:rgba(15,16,23,.72);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.06em}
+
+/* pipeline diagram */
+.pipe{position:absolute;left:0;right:0;top:84px;bottom:66px;overflow:auto;padding:0 20px}
+.pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:440px}
+.pipe.instant *{transition:none !important;animation:none !important}
+.pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
+.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .lbl{fill:var(--text);font-family:var(--body);font-size:13px;font-weight:500}
+.pipe .sm{font-size:10.5px}
+.pipe .fx{fill:var(--text);font-size:13px}
+.pv{opacity:0;transition:opacity .5s}
+.pv.on{opacity:1}
+.pop2{transform-box:fill-box;transform-origin:center}
+.pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
+.box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
+.zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
+.ar{fill:none;stroke:var(--arrow);stroke-width:1.5;opacity:.55;transition:opacity .3s,stroke .3s}
+.ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
+.tk{stroke-width:1.5;fill:var(--panel)}
+.frame{fill:none;stroke-width:1.5}
+
+@keyframes pop{from{opacity:0;scale:.82}to{opacity:1;scale:1}}
+@keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
+@keyframes scan{0%{top:-20%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{top:100%;opacity:0}}
+@keyframes dash{to{stroke-dashoffset:-10}}
+@keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 26%,transparent);background:color-mix(in srgb,var(--acc) 34%,transparent)}}
+
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;gap:16px;height:auto;padding-bottom:22px}
+  .side{display:contents}
+  .side > *{margin:0 18px}
+  .side header{order:1;margin-top:20px}
+  h1{font-size:38px}
+  .lede{display:none}
+  .tabs{order:2}
+  .pipebtn{order:2;width:auto;margin-top:-8px !important}
+  .stage{order:3;height:66vh;min-height:440px;border-block:1px solid var(--line)}
+  .about{order:4}.steps{order:5}.controls{order:6;margin-top:0}
+  .hud{left:16px;right:16px;top:14px}
+  .hud h2{font-size:24px}
+  .bottom{padding:10px 16px 14px}
+  .v-cmp,.v-drag{padding:70px 12px 96px}
+  .cmp,.dbox{width:100%}
+  .pipe{bottom:104px;padding:0 12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+/* Larger description text in the side column. */
+.side .lede{font-size:17.5px;line-height:1.5}
+.about{font-size:15.5px;line-height:1.5}
+.steps li::before{font-size:12.5px}
+.steps li strong{font-size:16px}
+.steps li span{font-size:14.5px;line-height:1.5}
+.hud p{font-size:14px}
+.prompt{font-size:14px}
+.home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
+.home:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body data-view="mat">
+<main class="app">
+  <aside class="side">
+    <header>
+      <a class="home" href="../"><span aria-hidden="true">←</span> Home</a>
+      <p class="eyebrow">ICLR 2025 · MP-Mat</p>
+      <h1>MP-<em>Mat</em></h1>
+      <p class="lede">MP-Mat separates overlapping people in a photo into colour and opacity layers. Recomposing those layers turns matting into image editing.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Result">
+      <button role="tab" data-tab="mat" aria-selected="true">Instance matting</button>
+      <button role="tab" data-tab="rm" aria-selected="false">Instance removal</button>
+      <button role="tab" data-tab="ro" aria-selected="false">Occlusion reordering</button>
+      <button role="tab" data-tab="dr" aria-selected="false">Instance dragging</button>
+    </div>
+    <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+
+    <p class="about" id="about"></p>
+    <ol class="steps" id="steps"></ol>
+
+    <div class="controls">
+      <div class="row matonly"><label for="spread">Plane spacing</label><input type="range" id="spread" min="0" max="100" value="0"></div>
+      <div class="row">
+        <button class="btn" id="replay" type="button">Replay</button>
+        <button class="btn ghost matonly" id="toggleview" type="button">Stack planes</button>
+        <button class="btn ghost" id="theme" type="button">Dark theme</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="Demo stage">
+    <div class="hud"><h2 id="hudtitle"></h2><p id="huddetail"></p></div>
+
+    <div class="view v-mat" id="vmat">
+      <div class="scene"><div class="rig" id="rig"></div></div>
+      <div class="bottom">
+        <p class="cap">Inst-MP planes · click one to remove that instance</p>
+        <span id="chips" style="display:contents"></span>
+        <span class="seg" role="group" aria-label="What each plane shows">
+          <button type="button" id="seg-c" aria-pressed="true">Colour c</button>
+          <button type="button" id="seg-a" aria-pressed="false">Alpha α</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="view v-cmp" id="vcmp">
+      <div class="cmp" id="cmp">
+        <img class="after" id="cmp-after" alt="MP-Mat result">
+        <img class="before" id="cmp-before" alt="Input image">
+        <div class="bar"></div>
+        <span class="lab l">Input</span><span class="lab r">MP-Mat</span>
+        <div class="ref"><img id="cmp-ref" alt="Reference image"><span>Reference</span></div>
+        <input type="range" id="cmprange" min="0" max="100" value="50" aria-label="Position of the before and after divider">
+      </div>
+      <div class="bottom" id="cmpbottom">
+        <p class="cap" id="cmpcap">Drag across the picture to compare</p>
+      </div>
+    </div>
+
+    <div class="view v-drag" id="vdrag">
+      <div class="dbox" id="dbox">
+        <img class="base" id="d-in" alt="Input image"><img class="base" id="d-mid" alt=""><img class="base" id="d-out" alt="MP-Mat result">
+        <div class="ref"><img id="d-ref" alt="Reference image"><span>Reference</span></div>
+        <img class="spr" id="d-spr" alt="">
+        <span class="lab" id="d-lab">Input</span>
+        <div class="hand" id="hand" aria-hidden="true">
+          <svg class="open" viewBox="0 0 48 58"><g fill="#fff" stroke="#1a1c2b" stroke-width="2.2" stroke-linejoin="round"><rect x="1" y="27" width="8" height="19" rx="4" transform="rotate(-28 5 36)"/><rect x="9" y="10" width="8" height="26" rx="4"/><rect x="17" y="3" width="8" height="30" rx="4"/><rect x="25" y="5" width="8" height="28" rx="4"/><rect x="33" y="12" width="8" height="24" rx="4"/><rect x="9" y="26" width="32" height="28" rx="11"/></g><path d="M17 30v-6M25 30v-8M33 30v-6" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg>
+          <svg class="closed" viewBox="0 0 48 58"><g fill="#fff" stroke="#1a1c2b" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="28" width="8" height="15" rx="4" transform="rotate(-18 7 36)"/><rect x="9" y="20" width="8" height="16" rx="4"/><rect x="17" y="17" width="8" height="18" rx="4"/><rect x="25" y="18" width="8" height="17" rx="4"/><rect x="33" y="21" width="8" height="15" rx="4"/><rect x="9" y="27" width="32" height="27" rx="11"/></g><path d="M17 31v-4M25 31v-5M33 31v-4" stroke="#fff" stroke-width="5.6" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <div class="bottom">
+        <p class="cap">A hand carries the instance plane to its new place</p>
+        <span class="seg" id="dragseg" role="group" aria-label="Dragging example" style="margin-left:0">
+          <button type="button" data-sub="dw" aria-pressed="true">Within one image</button>
+          <button type="button" data-sub="da" aria-pressed="false">Across two images</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="view v-pipe" id="vpipe">
+      <div class="pipe" id="pipe"></div>
+      <div class="bottom">
+        <span class="cap" id="pcount" style="flex:none;color:var(--acc)">Stage 1 of 5</span>
+        <button class="btn ghost" id="pprev" type="button">← Previous</button>
+        <button class="btn ghost" id="ppause" type="button">Pause</button>
+        <button class="btn ghost" id="pagain" type="button">Replay stage</button>
+        <button class="btn" id="pnext" type="button">Next stage →</button>
+        <label style="margin-left:auto;font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="pauto" style="accent-color:var(--acc)"> Play all stages in a row</label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let run = 0, tab = "mat";
+class Cancel extends Error {}
+const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run ? res() : rej(new Cancel()), ms));
+
+/* ---------- content ---------- */
+const VIEWS = {
+  mat: {
+    title: "Instance matting",
+    about: "Each person and the background get their own layer with colour and opacity. Adding the layers back together reproduces the photo.",
+    steps: [
+      ["Input image", "One RGB photo. A depth map estimated from it is the second input."],
+      ["Split into instance planes", "MP-Mat predicts one plane per person and one for the background, which it models explicitly."],
+      ["Colour and alpha on each plane", "A plane holds a colour image cᵢ and an alpha matte αᵢ. Predicting colour as well as alpha is what later allows editing."],
+      ["Re-render", "The planes add up to the image again: I = Σ cᵢ αᵢ. Hide a plane and the person is gone."]
+    ]
+  },
+  rm: {
+    title: "Instance removal", ar: 1.5, a: "img/rm_in.webp", b: "img/rm_out.webp",
+    about: "Hiding one person’s layer removes them without disturbing the rest of the photo. The background layer fills the gap, so no generative model repaints the scene.",
+    steps: [
+      ["Find the target's plane", "The person to delete is one of the predicted instance planes."],
+      ["Hand its alpha to the plane behind", "Inside the area where the two overlap, the target's alpha is assigned to the plane behind it."],
+      ["Re-render", "The image is summed again from the remaining planes. Pixels outside the edit stay exactly as they were."]
+    ]
+  },
+  ro: {
+    title: "Occlusion reordering", ar: 1.5, a: "img/ro_in.webp", b: "img/ro_out.webp",
+    about: "Changing the layer order changes who appears in front. Here the hand hidden behind the woman’s shoulder moves to the front.",
+    steps: [
+      ["Pick the two instances", "Instance p occludes instance q in the input."],
+      ["Swap alpha in the overlap", "Within their intersection, α′q = αp and α′p = αq. Everything outside the overlap is untouched."],
+      ["Re-render", "I′ = Σ cᵢαᵢ + cp α′p + cq α′q, so q now covers p."]
+    ]
+  },
+  dw: {
+    title: "Instance dragging", ar: 1.5, a: "img/dw_in.webp", b: "img/dw_out.webp", mid: "img/dw_mid.webp", spr: "img/dw_sprite.webp",
+    src: [0.1437, 0.3165, 0.1234, 0.6049], dst: [0.6926, 0.3130, 0.1234, 0.6049],
+    about: "Moving a layer repositions a person. Within one photo, this is a removal followed by adding the same layer back at the new position.",
+    steps: [
+      ["Lift the instance's plane", "Its colour and alpha are taken from the plane MP-Mat predicted."],
+      ["Transform the plane", "An affine transform places it at the target position and depth."],
+      ["Re-render", "The scene is summed again with the plane in its new place, and the hole it left is filled by the background plane."]
+    ]
+  },
+  da: {
+    title: "Instance dragging", ar: 1.6, a: "img/da_in.webp", b: "img/da_out.webp", ref: "img/da_ref.webp", spr: "img/da_sprite.webp",
+    src: [0.0436, 0.6836, 0.0663, 0.2900], dst: [0.6148, 0.0138, 0.2227, 0.9738],
+    about: "Layers can also move between photos. The woman in the green dress comes from the small reference picture.",
+    steps: [
+      ["Matte the reference", "MP-Mat extracts the person's plane, colour and alpha, from the reference image."],
+      ["Crop, transform and pad", "The plane is cropped, placed with an affine transform and padded to the size of the target image."],
+      ["Add the plane and re-render", "The new plane joins the target image's planes at the chosen depth and the image is summed again."]
+    ]
+  },
+  pipe: {
+    title: "Pipeline",
+    about: "How MP-Mat works, shown one stage at a time. Click a stage to jump to it.",
+    steps: [
+      ["Inputs", "The RGB image I and its depth map D go into two branches: a scene encoder and the plane generation network (PGN)."],
+      ["Adjust the plane depths", "PGN starts from predefined plane depths d′ᵢ. An encoder, self-attention across planes and a decoder turn them into depths dᵢ that fit this scene."],
+      ["Plane masks and SG-MP", "For every adjusted depth a small network and a softmax across planes give a mask Mᵢ. Scene features with these masks form the scene-geometry multiplane representation, SG-MP."],
+      ["Instance queries", "A transformer decoder reads SG-MP with K instance queries. The refinement module turns them into alpha-matte and colour embeddings, guided by uncertainty maps of the boundary regions."],
+      ["Inst-MP and re-rendering", "Two MLP heads output a colour cᵢ and an alpha αᵢ for every instance, background included. Their sum reproduces the image, which is what makes removal, reordering and dragging possible."]
+    ]
+  }
+};
+
+function setTexts(key){
+  const v = VIEWS[key];
+  $("about").textContent = v.about;
+  $("steps").innerHTML = "";
+  v.steps.forEach(([a, b]) => {
+    const li = document.createElement("li"), s = document.createElement("strong"), d = document.createElement("span");
+    s.textContent = a; d.textContent = b; li.append(s, d); $("steps").appendChild(li);
+  });
+  $("hudtitle").textContent = v.title; $("huddetail").textContent = "";
+}
+function setStep(k, detail){
+  [...$("steps").children].forEach((li, i) => { li.classList.toggle("active", i === k); li.classList.toggle("done", i < k); });
+  const cur = $("steps").children[k];
+  if (cur) $("hudtitle").textContent = cur.querySelector("strong").textContent;
+  $("huddetail").textContent = detail || "";
+}
+const detail = t => { $("huddetail").textContent = t; };
+
+/* ---------- 1. matting: 3D plane stack ---------- */
+const LAYERS = [
+  { name: "Person 1", hue: "var(--h1)", c: "img/mat_1.webp", a: "img/mat_1a.webp" },
+  { name: "Person 2", hue: "var(--h2)", c: "img/mat_2.webp", a: "img/mat_2a.webp" },
+  { name: "Background", hue: "var(--h3)", c: "img/mat_bg.webp", a: "img/mat_bga.webp" }
+];
+const rig = $("rig"), vmat = $("vmat");
+let planes = [], inputPlane = null, chips = [], dragging = false, gapFull = 120;
+const view = { ry: 0, rx: 0, sp: 0 }, tgt = { ry: 0, rx: 0, sp: 0 };
+const EXPLODED = [38, -8, 1], FLAT = [0, 0, 0];
+
+function layoutMat(){
+  const r = $("stage").getBoundingClientRect();
+  const pw = clamp(Math.min(r.width * 0.5, (r.height - 220) * 1.2), 220, 660);
+  rig.style.setProperty("--pw", pw + "px");
+  gapFull = pw * 0.3;
+}
+function mkPlane(hue, label){
+  const el = document.createElement("div"); el.className = "plane"; el.style.setProperty("--hue", hue);
+  el.innerHTML = '<div class="face"></div>' + (label ? '<span class="tag"></span>' : "");
+  if (label) el.querySelector(".tag").textContent = label;
+  return el;
+}
+function buildMat(){
+  rig.innerHTML = ""; rig.className = "rig"; $("chips").innerHTML = ""; planes = []; chips = [];
+  const n = LAYERS.length;
+  for (let i = n - 1; i >= 0; i--) {
+    const L = LAYERS[i], el = mkPlane(L.hue, "Plane " + (i + 1) + " · " + L.name.toLowerCase());
+    if (i === n - 1) el.classList.add("bg");
+    el.style.setProperty("--k", ((n - 1) / 2 - i).toFixed(2));
+    el.querySelector(".face").innerHTML = '<img class="c" alt="" draggable="false" src="' + L.c + '"><img class="a" alt="" draggable="false" src="' + L.a + '">';
+    rig.appendChild(el); planes[i] = el;
+  }
+  inputPlane = mkPlane("var(--acc)", "");
+  inputPlane.classList.add("input");
+  inputPlane.style.setProperty("--k", ((n - 1) / 2 + 0.02).toFixed(2));
+  inputPlane.querySelector(".face").innerHTML = '<img alt="" draggable="false" src="img/mat_input.webp"><div class="scan"></div>';
+  rig.appendChild(inputPlane);
+  LAYERS.forEach((L, i) => {
+    const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.style.setProperty("--hue", L.hue);
+    b.setAttribute("aria-pressed", "true"); b.innerHTML = "<i></i><span></span>"; b.querySelector("span").textContent = L.name;
+    b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); planes[i].classList.toggle("off", !on); });
+    $("chips").appendChild(b); chips[i] = b;
+  });
+  setAlpha(false); layoutMat();
+}
+function setAlpha(on){
+  rig.classList.toggle("alpha", on);
+  $("seg-a").setAttribute("aria-pressed", on); $("seg-c").setAttribute("aria-pressed", !on);
+}
+function setView(ry, rx, sp){
+  tgt.ry = ry; tgt.rx = rx; tgt.sp = sp;
+  $("spread").value = Math.round(sp * 100);
+  $("toggleview").textContent = sp > 0.3 ? "Stack planes" : "Explode planes";
+}
+let last = performance.now();
+function frame(now){
+  const k = 1 - Math.exp(-Math.min(60, now - last) / 200); last = now;
+  view.ry += (tgt.ry - view.ry) * k; view.rx += (tgt.rx - view.rx) * k; view.sp += (tgt.sp - view.sp) * k;
+  const sway = (!reduced && !dragging && view.sp > 0.3) ? Math.sin(now / 2600) * 2 : 0;
+  rig.style.transform = "rotateX(" + view.rx.toFixed(2) + "deg) rotateY(" + (view.ry + sway).toFixed(2) + "deg)";
+  rig.style.setProperty("--gap", (Math.max(0.006, view.sp) * gapFull).toFixed(2));
+  requestAnimationFrame(frame);
+}
+async function playMat(){
+  const my = ++run; buildMat();
+  view.ry = view.rx = view.sp = 0; setView(...FLAT);
+  try {
+    setStep(0, "RGB image");
+    await sleep(80, my); inputPlane.classList.add("on", "pop");
+    await sleep(600, my); inputPlane.classList.add("scanning");
+    await sleep(2000, my);
+    setStep(1, ""); setView(...EXPLODED); inputPlane.classList.remove("on");
+    await sleep(700, my);
+    for (let i = LAYERS.length - 1; i >= 0; i--) { detail("plane " + (i + 1) + " · " + LAYERS[i].name.toLowerCase()); planes[i].classList.add("on", "pop"); await sleep(800, my); }
+    await sleep(1200, my);
+    setStep(2, "alpha mattes αᵢ"); setAlpha(true);
+    await sleep(2800, my);
+    detail("colours cᵢ"); setAlpha(false);
+    await sleep(1800, my);
+    setStep(3, "I = Σ cᵢ αᵢ"); setView(...FLAT);
+    await sleep(1100, my); rig.classList.add("composed");
+    await sleep(2400, my);
+    rig.classList.remove("composed"); setView(30, -7, 0.75);
+    detail("click a plane below to remove that person");
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+function finalMat(){
+  ++run; buildMat(); planes.forEach(p => p.classList.add("on"));
+  view.ry = 30; view.rx = -7; view.sp = 0.75; setView(30, -7, 0.75);
+  setStep(3, "I = Σ cᵢ αᵢ");
+}
+$("spread").addEventListener("input", e => {
+  tgt.sp = e.target.value / 100; rig.classList.remove("composed");
+  if (tgt.sp > 0.05 && Math.abs(tgt.ry) < 8) { tgt.ry = 30; tgt.rx = -7; }
+  $("toggleview").textContent = tgt.sp > 0.3 ? "Stack planes" : "Explode planes";
+});
+$("toggleview").addEventListener("click", () => { rig.classList.remove("composed"); if (tgt.sp > 0.3) setView(...FLAT); else setView(...EXPLODED); });
+$("seg-c").addEventListener("click", () => setAlpha(false));
+$("seg-a").addEventListener("click", () => setAlpha(true));
+let px = 0, py = 0;
+vmat.addEventListener("pointerdown", e => { if (e.target.closest(".bottom")) return; dragging = true; px = e.clientX; py = e.clientY; vmat.classList.add("dragging"); vmat.setPointerCapture(e.pointerId); });
+vmat.addEventListener("pointermove", e => { if (!dragging) return; tgt.ry = clamp(tgt.ry + (e.clientX - px) * 0.32, -75, 75); tgt.rx = clamp(tgt.rx - (e.clientY - py) * 0.22, -35, 35); px = e.clientX; py = e.clientY; });
+const endDrag = () => { dragging = false; vmat.classList.remove("dragging"); };
+vmat.addEventListener("pointerup", endDrag); vmat.addEventListener("pointercancel", endDrag);
+addEventListener("resize", layoutMat);
+
+/* ---------- 2. editing: before / after slider ---------- */
+const cmp = $("cmp");
+const setX = v => { cmp.style.setProperty("--x", v + "%"); $("cmprange").value = v; };
+$("cmprange").addEventListener("input", e => { ++run; cmp.style.setProperty("--x", e.target.value + "%"); });
+async function playCmp(key){
+  const my = ++run, v = VIEWS[key];
+  cmp.style.setProperty("--ar", v.ar);
+  $("cmp-before").src = v.a; $("cmp-after").src = v.b;
+  cmp.classList.toggle("hasref", !!v.ref); if (v.ref) $("cmp-ref").src = v.ref;
+  $("steps").classList.add("open");
+  if (reduced) { setX(50); return; }
+  try {                                  // show the input, wipe to the result, settle in the middle
+    setX(100); detail("input");
+    await sleep(1400, my);
+    const tween = async (from, to, ms) => { const t0 = performance.now(); for (;;) { const k = clamp((performance.now() - t0) / ms, 0, 1), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2; setX(from + (to - from) * e); if (k >= 1) break; await sleep(16, my); } };
+    await tween(100, 0, 2200); detail("MP-Mat result");
+    await sleep(1400, my);
+    await tween(0, 50, 1100); detail("drag to compare");
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+$("dragseg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => openTab("dr", b.dataset.sub)));
+
+/* ---------- 2b. dragging: a hand lifts the person's plane and carries it ---------- */
+const dbox = $("dbox"), spr = $("d-spr"), hand = $("hand");
+const putSpr = r => { spr.style.left = r[0]*100 + "%"; spr.style.top = r[1]*100 + "%"; spr.style.width = r[2]*100 + "%"; spr.style.height = r[3]*100 + "%"; };
+const grip = r => [r[0] + r[2]/2, r[1] + r[3]*0.36];           // where the hand holds the plane
+const putHand = p => { hand.style.left = p[0]*100 + "%"; hand.style.top = p[1]*100 + "%"; };
+const ease = k => k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2;
+async function playDrag(key){
+  const my = ++run, v = VIEWS[key];
+  dbox.style.setProperty("--ar", v.ar);
+  $("d-in").src = v.a; $("d-out").src = v.b; $("d-mid").src = v.mid || v.a; spr.src = v.spr;
+  dbox.classList.toggle("hasref", !!v.ref); if (v.ref) $("d-ref").src = v.ref;
+  $("d-in").classList.add("on"); $("d-mid").classList.remove("on"); $("d-out").classList.remove("on");
+  spr.className = "spr"; hand.className = "hand"; putSpr(v.src); $("d-lab").textContent = "Input";
+  if (reduced) { $("d-out").classList.add("on"); $("d-lab").textContent = "MP-Mat"; setStep(2, "MP-Mat result"); return; }
+  const tween = async (ms, fn) => { const t0 = performance.now(); for (;;) { const k = clamp((performance.now() - t0) / ms, 0, 1); fn(ease(k)); if (k >= 1) break; await sleep(16, my); } };
+  const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
+  try {
+    const g0 = grip(v.src), g1 = grip(v.dst), from = [g0[0] + 0.18, 0.96];
+    setStep(0, v.ref ? "the person in the reference image" : "the person to move");
+    putHand(from); await sleep(900, my);
+    hand.classList.add("on");
+    await tween(1300, k => putHand(mix(from, g0, k)));
+    await sleep(350, my);
+    hand.classList.add("grab");                                  // pick the plane up
+    spr.classList.add("on"); await sleep(120, my);
+    if (v.mid) { $("d-mid").classList.add("on"); $("d-in").classList.remove("on"); }
+    spr.classList.add("lift");
+    detail("its plane: colour and alpha");
+    await sleep(1100, my);
+    setStep(1, "affine transform to the new position");
+    await tween(2400, k => { const r = mix(v.src, v.dst, k), lift = Math.sin(k * Math.PI) * 0.035; r[1] -= lift; putSpr(r); const g = grip(r); putHand(g); });
+    await sleep(500, my);
+    hand.classList.remove("grab"); spr.classList.remove("lift");   // let go
+    setStep(2, "I′ = Σ cᵢ αᵢ with the moved plane");
+    await sleep(500, my);
+    $("d-out").classList.add("on"); $("d-lab").textContent = "MP-Mat";
+    await sleep(500, my);
+    spr.classList.remove("on"); hand.classList.remove("on");
+    await sleep(900, my);
+    $("d-mid").classList.remove("on"); $("d-in").classList.remove("on");
+    detail("MP-Mat result");
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+
+/* ---------- 3. pipeline walkthrough ---------- */
+const pq = sel => document.querySelectorAll("#pipe " + sel);
+const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
+const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
+const ROWY = [318, 414, 510], ROWN = ["1", "i", "N"], MASKS = ["img/p_m1.webp", "img/p_m2.webp", "img/p_m3.webp"], QH = ["var(--h3)", "var(--amber)", "var(--muted)", "var(--h1)"];
+let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
+
+function pipeSVG(){
+  const o = [];
+  const ar = (cls, d, both) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"' + (both ? ' marker-start="url(#ah)"' : "") + '/>';
+  const box = (cls, x, y, w, h, t1, t2) => '<rect class="box ' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9"/>' +
+    (t2 ? '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 - 3) + '" text-anchor="middle">' + t1 + '</text><text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 13) + '" text-anchor="middle">' + t2 + '</text>'
+        : '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 5) + '" text-anchor="middle">' + t1 + '</text>');
+  const img = (cls, href, x, y, w, h, stroke) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid slice"/><rect class="frame" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" style="stroke:' + (stroke || "var(--line)") + '"/></g>';
+  o.push('<svg viewBox="0 0 1000 600" role="img" aria-label="Animated diagram of the MP-Mat architecture"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+  // ----- top row -----
+  o.push('<text class="zt" x="40" y="20">Scene-geometry multiplane (SG-MP)</text><text class="zt" x="620" y="20">Instance multiplane (Inst-MP)</text>');
+  o.push('<text class="pv in" x="88" y="40" text-anchor="middle">image I</text>' + img("in", "img/p_img.webp", 40, 46, 96, 62) + '<text class="pv in" x="88" y="128" text-anchor="middle">depth map D</text>' + img("in", "img/p_depth.webp", 40, 134, 96, 62));
+  o.push(ar("a-in", "M140,77 H196") + ar("a-in", "M140,165 H196") + '<path class="ar a-in" d="M168,77 V165"/>');
+  o.push(box("enc", 200, 55, 130, 44, "Scene encoder") + box("pgn", 200, 143, 130, 44, "PGN"));
+  o.push(ar("a-enc", "M332,77 H376") + ar("a-pgn", "M332,165 H376"));
+  o.push('<rect class="box sg" x="380" y="34" width="176" height="170" rx="14"/><text class="lbl" x="468" y="222" text-anchor="middle">SG-MP</text>');
+  for (let i = 2; i >= 0; i--) o.push('<rect class="pv pop2 feat" x="' + (398 + 9*i) + '" y="' + (62 - 7*i) + '" width="62" height="40" rx="3" style="fill:color-mix(in srgb,var(--amber) 35%,var(--panel));stroke:var(--amber);stroke-width:1.5"/>');
+  o.push('<text class="pv feat" x="514" y="72" text-anchor="middle">feature</text><text class="pv feat" x="514" y="86" text-anchor="middle">planes</text>');
+  for (let i = 2; i >= 0; i--) o.push(img("smask", MASKS[i], 398 + 9*i, 148 - 7*i, 62, 40, "var(--h3)"));
+  o.push('<text class="pv smask" x="514" y="152" text-anchor="middle">masks</text><text class="pv smask" x="514" y="166" text-anchor="middle">{Mᵢ}</text>');
+  o.push(ar("a-sg", "M558,120 H612") + '<circle class="box plus" cx="590" cy="120" r="9"/><path d="M584,120 H596 M590,114 V126" style="stroke:var(--text);stroke-width:1.5"/>');
+  o.push('<text class="pv q" x="690" y="40" text-anchor="middle">instance queries {Qᵢ}</text>');
+  for (let i = 0; i < 4; i++) o.push('<rect class="pv pop2 q tk" x="' + (646 + 24*i) + '" y="48" width="18" height="18" rx="3" style="fill:' + QH[i] + ';stroke:var(--panel)"/>');
+  o.push(ar("a-q", "M690,70 V94") + box("dec", 620, 98, 140, 44, "Transformer", "decoder") + ar("a-dec", "M762,120 H796") + box("ref", 800, 98, 150, 44, "Refinement", "module"));
+  // ----- PGN detail -----
+  o.push('<rect class="zone" x="40" y="254" width="516" height="326" rx="14"/><text class="zt" x="56" y="276">PGN · one row per plane</text>' + ar("a-pgnd", "M265,190 V250"));
+  o.push('<rect class="box sa" x="182" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(199,417) rotate(-90)" text-anchor="middle">self-attention</text>');
+  o.push('<rect class="box sm2" x="420" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(437,417) rotate(-90)" text-anchor="middle">softmax</text>');
+  ROWY.forEach((y, r) => {
+    o.push('<g class="pv pop2 d0 r' + r + '"><rect class="tk" x="58" y="' + (y - 13) + '" width="30" height="26" rx="5" style="stroke:var(--h2)"/><text x="73" y="' + (y + 4) + '" text-anchor="middle" style="fill:var(--h2)">d′' + ROWN[r] + '</text></g>');
+    o.push(ar("a-e r" + r, "M92," + y + " H112") + '<rect class="box ed" x="116" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="138" y="' + (y + 5) + '" text-anchor="middle">Ɛd</text>' + ar("a-e r" + r, "M162," + y + " H178"));
+    o.push(ar("a-d r" + r, "M210," + y + " H226") + '<rect class="box dd" x="230" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="252" y="' + (y + 5) + '" text-anchor="middle">Dd</text>' + ar("a-d r" + r, "M276," + y + " H294"));
+    o.push('<g class="pv pop2 d1 r' + r + '"><rect class="tk" x="298" y="' + (y - 13) + '" width="30" height="26" rx="5" style="fill:color-mix(in srgb,var(--h2) 22%,var(--panel));stroke:var(--h2)"/><text x="313" y="' + (y + 4) + '" text-anchor="middle" style="fill:var(--text)">d' + ROWN[r] + '</text></g>');
+    o.push(ar("a-h r" + r, "M332," + y + " H348") + '<rect class="box hh" x="352" y="' + (y - 17) + '" width="48" height="34" rx="6"/><text class="lbl" x="376" y="' + (y + 5) + '" text-anchor="middle">ℋ</text>' + ar("a-h r" + r, "M402," + y + " H416") + ar("a-m r" + r, "M448," + y + " H462"));
+    o.push(img("mk r" + r, MASKS[r], 466, y - 26, 78, 52, "var(--h3)") + '<text class="pv mk r' + r + ' sm" x="505" y="' + (y + 40) + '" text-anchor="middle">M' + ROWN[r] + '</text>');
+  });
+  // ----- refinement detail -----
+  o.push('<rect class="zone" x="590" y="254" width="370" height="326" rx="14"/><text class="zt" x="606" y="276">Refinement module</text>' + ar("a-refd", "M875,146 V250"));
+  for (let i = 0; i < 4; i++) o.push('<rect class="pv pop2 q2 tk" x="606" y="' + (370 + 24*i) + '" width="18" height="18" rx="3" style="fill:' + QH[i] + ';stroke:var(--panel)"/>');
+  o.push(ar("a-emb", "M628,396 L656,322") + ar("a-emb", "M628,416 H656") + ar("a-emb", "M628,436 L656,510"));
+  o.push(box("ea", 660, 304, 96, 34, "alpha emb.") + box("un", 660, 399, 96, 34, "uncertainty") + box("ec", 660, 494, 96, 34, "colour emb."));
+  o.push(ar("a-un", "M708,397 V342") + ar("a-un", "M708,435 V490"));
+  o.push(ar("a-sa", "M758,321 H772") + box("sa1", 776, 304, 58, 34, "self-att.") + ar("a-sa", "M836,321 H846") + box("mm", 850, 304, 40, 34, "MLP"));
+  o.push(ar("a-sa", "M758,511 H772") + box("sa2", 776, 494, 58, 34, "self-att.") + ar("a-sa", "M836,511 H846") + box("mc", 850, 494, 40, 34, "MLP"));
+  o.push(ar("a-out", "M892,321 H900") + img("oa", "img/p_alpha.webp", 902, 298, 52, 46, "var(--h1)") + '<text class="pv oa sm" x="928" y="360" text-anchor="middle">{αᵢ}</text>');
+  o.push(ar("a-out", "M892,511 H900") + img("oc", "img/p_color.webp", 902, 488, 52, 46, "var(--h1)") + '<text class="pv oc sm" x="928" y="550" text-anchor="middle">{cᵢ}</text>');
+  o.push('<g class="pv pop2 fin"><rect x="776" y="386" width="176" height="60" rx="9" style="fill:color-mix(in srgb,var(--acc) 14%,var(--panel));stroke:var(--acc);stroke-width:1.5"/><text class="fx" x="864" y="410" text-anchor="middle">Inst-MP {(cᵢ, αᵢ)}</text><text class="fx" x="864" y="432" text-anchor="middle">I = Σ cᵢ αᵢ</text></g>');
+  o.push('</svg>');
+  return o.join("");
+}
+const P_STAGES = [
+  async x => {
+    if (!x.fast) detail("image I and depth map D");
+    pon(".in"); await x.sl(900);
+    await x.live(".a-in", 1600);
+  },
+  async x => {
+    if (!x.fast) { detail("predefined plane depths d′ᵢ"); pcls(".pgn", "hot"); }
+    await x.live(".a-pgnd", 900);
+    for (let r = 0; r < 3; r++) { pon(".d0.r" + r); await x.sl(450); }
+    if (!x.fast) { detail("encode every plane with the image and depth"); pcls(".ed", "hot"); }
+    await x.live(".a-e", 1400); pcls(".ed", "hot", false);
+    if (!x.fast) { detail("planes exchange information"); pcls(".sa", "hot"); }
+    await x.sl(1500); pcls(".sa", "hot", false);
+    if (!x.fast) { detail("decode adjusted depths dᵢ"); pcls(".dd", "hot"); }
+    await x.live(".a-d", 1300);
+    for (let r = 0; r < 3; r++) { pon(".d1.r" + r); await x.sl(450); }
+    pcls(".dd", "hot", false); pcls(".pgn", "hot", false);
+  },
+  async x => {
+    if (!x.fast) { detail("ℋ(I, D, dᵢ) for every plane"); pcls(".hh", "hot"); }
+    await x.live(".a-h", 1400); pcls(".hh", "hot", false);
+    if (!x.fast) { detail("softmax across planes → masks Mᵢ"); pcls(".sm2", "hot"); }
+    await x.live(".a-m", 1000);
+    for (let r = 0; r < 3; r++) { pon(".mk.r" + r); await x.sl(600); }
+    pcls(".sm2", "hot", false);
+    if (!x.fast) { detail("scene encoder → feature planes"); pcls(".enc", "hot"); }
+    await x.live(".a-enc", 1100); pon(".feat"); pcls(".enc", "hot", false);
+    await x.sl(500);
+    if (!x.fast) { detail("features + masks = SG-MP"); pcls(".sg", "hot"); }
+    await x.live(".a-pgn", 1000); pon(".smask");
+    await x.sl(1200); pcls(".sg", "hot", false);
+  },
+  async x => {
+    if (!x.fast) detail("SG-MP and K instance queries");
+    await x.live(".a-sg", 1100);
+    pon(".q"); await x.sl(500);
+    if (!x.fast) pcls(".dec", "hot");
+    await x.live(".a-q", 1000);
+    await x.live(".a-dec", 900); pcls(".dec", "hot", false);
+    if (!x.fast) { detail("refinement module"); pcls(".ref", "hot"); }
+    await x.live(".a-refd", 900); pon(".q2");
+    if (!x.fast) { detail("alpha-matte and colour embeddings"); pcls(".ea", "hot"); pcls(".ec", "hot"); }
+    await x.live(".a-emb", 1400);
+    if (!x.fast) { detail("uncertainty maps mark the hard boundary regions"); pcls(".un", "hot"); }
+    await x.live(".a-un", 1400);
+    pcls(".ea", "hot", false); pcls(".ec", "hot", false); pcls(".un", "hot", false); pcls(".ref", "hot", false);
+  },
+  async x => {
+    if (!x.fast) { detail("self-attention, then one MLP head per output"); pcls(".sa1", "hot"); pcls(".sa2", "hot"); }
+    await x.live(".a-sa", 1500); pcls(".sa1", "hot", false); pcls(".sa2", "hot", false);
+    if (!x.fast) { pcls(".mm", "hot"); pcls(".mc", "hot"); }
+    await x.live(".a-out", 900);
+    if (!x.fast) detail("alpha mattes {αᵢ}");
+    pon(".oa"); await x.sl(900);
+    if (!x.fast) detail("colours {cᵢ}");
+    pon(".oc"); await x.sl(900);
+    pcls(".mm", "hot", false); pcls(".mc", "hot", false);
+    pon(".fin"); await x.sl(500);
+    detail("I = Σ cᵢ αᵢ · ready for editing");
+  }
+];
+function playerUI(){
+  $("pprev").disabled = pStage === 0; $("ppause").disabled = !pBusy; $("ppause").textContent = pPaused ? "Resume" : "Pause";
+  const lastSt = pStage === P_STAGES.length - 1;
+  $("pnext").textContent = lastSt ? "Start over" : "Next stage →";
+  $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
+}
+async function runFrom(k){
+  const my = ++run; pPaused = false;
+  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
+  const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
+  const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
+  try {
+    boxEl.classList.add("instant");
+    for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    for (let j = k; j < P_STAGES.length; j++) {
+      pStage = j; pBusy = true; setStep(j, ""); playerUI();
+      await wait(350);
+      await P_STAGES[j](slow);
+      pBusy = false; playerUI();
+      if (!pAuto || j === P_STAGES.length - 1) break;
+      await wait(1500);
+    }
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+async function pipeFinal(){
+  ++run; $("pipe").innerHTML = pipeSVG();
+  const fast = { fast: true, sl: async () => {}, live: async () => {} };
+  for (const st of P_STAGES) await st(fast);
+  pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, "I = Σ cᵢ αᵢ"); playerUI();
+}
+$("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
+$("pagain").addEventListener("click", () => runFrom(pStage));
+$("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
+$("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
+$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
+$("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
+
+/* ---------- navigation ---------- */
+let dragSub = "dw";
+const HASH = { mat: "matting", rm: "removal", ro: "reordering", dr: "dragging", pipe: "pipeline" };
+function openTab(t, sub, push){
+  if (!HASH[t]) t = "mat";
+  tab = t; if (sub) dragSub = sub;
+  const key = t === "dr" ? dragSub : t, kind = t === "mat" ? "mat" : t === "pipe" ? "pipe" : t === "dr" ? "drag" : "cmp";
+  document.body.dataset.view = kind;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  $("steps").className = "steps" + (t === "pipe" ? " click" : "");
+  setTexts(key);
+  $("dragseg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sub === dragSub));
+  $("replay").style.display = t === "pipe" ? "none" : "";
+  if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
+  start();
+}
+function start(){
+  if (tab === "mat") reduced ? finalMat() : playMat();
+  else if (tab === "pipe") reduced ? pipeFinal() : runFrom(0);
+  else if (tab === "dr") playDrag(dragSub);
+  else playCmp(tab);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab, null, true)));
+$("pipebtn").addEventListener("click", () => openTab("pipe", null, true));
+$("replay").addEventListener("click", start);
+$("theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme === "dark";
+  root.dataset.theme = dark ? "light" : "dark"; themeLabel();
+});
+function themeLabel(){
+  const root = document.documentElement;
+  const dark = root.dataset.theme === "dark";
+  $("theme").textContent = dark ? "Light theme" : "Dark theme";
+}
+const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "mat";
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
+themeLabel();
+requestAnimationFrame(frame);
+openTab(fromHash());
+</script>
+<script>
+// Opened from disk or a local server: point the cross-page links at the local files instead of the hosted pages.
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  document.querySelectorAll("a[data-local]").forEach(a => { a.href = a.dataset.local; if (a.dataset.same) a.removeAttribute("target"); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadCaptioner parallel decoding demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* EB Garamond lacks subscript digits and letters: draw just those from a system serif. */
+@font-face{font-family:"SubFix";src:local("Times New Roman"),local("TimesNewRomanPSMT"),local("Georgia");unicode-range:U+1D62-1D6A,U+2080-209C}
+/* EB Garamond has a small x-height: scale running text up so small UI text stays readable. */
+body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
+h1,h2{font-size-adjust:none}
+.tabs button{white-space:nowrap;font-size-adjust:.43}
+/* Layout idea: a narrow reading column on the left explains the current view; the rest is one stage that shows the decoding race, the attention mask, the result charts or the animated pipeline. */
+:root{
+  color-scheme: light;
+  --bg:#eef0f4; --panel:#ffffff; --line:#d5d9e3; --text:#1a1c2b; --muted:#5c6078;
+  --acc:#c9601c;          /* global event tokens G are orange in the paper */
+  --loc:#2f6fd6;          /* local text tokens L are blue in the paper */
+  --vid:#7a6ae6; --aud:#c85fb8;
+  --field:#f4f5f8; --arrow:#8a8fa8; --dot:rgba(40,46,90,.10); --fade:238,240,244;
+  --garamond:"SubFix","EB Garamond",Garamond,"Times New Roman",serif;
+  --display:var(--garamond);
+  --body:var(--garamond);
+  --mono:var(--garamond);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#f2a06a; --loc:#7fb0f7; --vid:#a99cf5; --aud:#e896d8;
+  --field:#11131b; --arrow:#8f93ad; --dot:rgba(255,255,255,.055); --fade:15,16,23;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(300px,360px) 1fr;height:100%}
+
+/* ---------- side column ---------- */
+.side{background:var(--panel);border-right:1px solid var(--line);padding:28px 26px 22px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.eyebrow{margin:0 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{margin:0;font-family:var(--display);font-weight:400;font-size:44px;line-height:1;text-wrap:balance}
+h1 em{color:var(--acc)}
+.lede{margin:12px 0 0;color:var(--muted);max-width:36ch}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pipebtn{width:100%;margin-top:-10px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
+.pipebtn:hover{color:var(--text);border-color:var(--acc)}
+.pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.about{margin:0;color:var(--muted);font-size:13.5px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;column-gap:8px;padding:8px;border-radius:8px;color:var(--muted);opacity:.6;transition:background .3s,color .3s,opacity .3s}
+.steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:11px;padding-top:3px}
+.steps li strong{display:block;font-weight:600;font-size:14px;color:inherit}
+.steps li span{grid-column:2;font-size:12.5px;line-height:1.45;display:none}
+.steps li.done{opacity:.95}
+.steps li.done::before{content:"✓";color:var(--acc)}
+.steps li.active{opacity:1;color:var(--text);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.steps li.active::before{color:var(--acc)}
+.steps li.active span{display:block;color:var(--muted)}
+.steps.open li{opacity:1;color:var(--text)}
+.steps.open li span{display:block;color:var(--muted)}
+.steps.click li{cursor:pointer}
+.steps.click li:hover{opacity:1;color:var(--text)}
+.controls{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:8px;padding:7px 13px;font-weight:500;font-size:13px;transition:background .2s}
+.btn:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)}
+.btn.ghost{border-color:var(--line);background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);background:var(--field)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.pulse{animation:pulse 1.4s ease-in-out infinite}
+
+/* ---------- stage ---------- */
+.stage{position:relative;overflow:hidden;min-height:0;
+  background:radial-gradient(60% 55% at 50% 48%,color-mix(in srgb,var(--acc) 9%,transparent),transparent 70%),
+             radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.5px) 0 0/26px 26px,var(--bg)}
+.hud{position:absolute;left:24px;top:20px;right:24px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;pointer-events:none;z-index:3}
+.hud h2{margin:0;font-family:var(--display);font-weight:400;font-size:30px;line-height:1.1}
+.hud p{margin:0;font-family:var(--mono);font-size:12px;color:var(--acc);text-align:right;min-height:1.5em}
+.view{position:absolute;inset:0;display:none}
+.bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(var(--fade),.96) 60%,transparent);z-index:3}
+.cap{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chk{font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.chk input{accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--text)}
+
+/* 1. decoding race */
+body[data-view="race"] .v-race{display:flex}
+.v-race{flex-direction:column;gap:10px;padding:74px 24px 58px}
+.strip{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;flex:none}
+.strip::after{content:"147 s · 15 sampled frames";display:grid;place-items:center;text-align:center;padding:0 6px;border:1px dashed var(--line);border-radius:5px;font:10.5px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.strip img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;display:block;opacity:.38;outline:2px solid transparent;outline-offset:-2px;transition:opacity .4s,outline-color .4s}
+.strip img.on{opacity:1}
+.strip img.hot{outline-color:var(--acc)}
+.tl{position:relative;height:26px;border-radius:5px;background:var(--panel);outline:1px solid var(--line)}
+.tl i{position:absolute;top:3px;bottom:3px;border-radius:3px;background:color-mix(in srgb,var(--acc) 30%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc);display:grid;place-items:center;font:500 10.5px var(--mono);color:var(--text);font-style:normal;opacity:0;scale:.6 1;transition:opacity .35s,scale .35s,background .3s}
+.tl i.on{opacity:1;scale:1}
+.tl i.hot{background:color-mix(in srgb,var(--acc) 65%,var(--panel))}
+.lanes{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:12px}
+.lane{min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;gap:8px}
+.lane header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lane h3{margin:0;font-size:14px;font-weight:600}
+.lane h3 small{font-weight:400;color:var(--muted);font-size:12px}
+.cnt{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.cnt b{color:var(--text);font-weight:500;font-size:15px}
+.lane.fin .cnt b{color:var(--acc)}
+.meter{height:5px;border-radius:3px;background:var(--field);overflow:hidden;flex:none}
+.meter i{display:block;height:100%;width:0;background:var(--loc);border-radius:3px}
+.par .meter i{background:var(--acc)}
+.scroll{flex:1;min-height:0;overflow-y:auto;font-size:12.5px;line-height:1.5}
+.seqtxt{margin:0;color:var(--text)}
+.seqtxt b{font-weight:600;color:var(--loc);font-family:var(--mono);font-size:11.5px}
+.caret::after{content:"▍";color:var(--loc);animation:blink .7s steps(2) infinite}
+.plan{display:flex;gap:5px;flex-wrap:wrap;min-height:26px;align-items:center;flex:none}
+.plan span.lab{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.gtok{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:5px;font:500 12px var(--mono);background:color-mix(in srgb,var(--acc) 26%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc);animation:tokin .3s cubic-bezier(.2,1.5,.4,1)}
+.gtok.s{background:var(--panel);box-shadow:inset 0 0 0 1.5px var(--text)}
+.br{display:grid;grid-template-columns:30px 64px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);align-items:start;opacity:0;transition:opacity .4s}
+.br.on{opacity:1}
+.br time{font-family:var(--mono);font-size:11px;color:var(--acc);padding-top:3px;white-space:nowrap}
+.br p{margin:0}
+.br.live p::after{content:"▍";color:var(--acc);animation:blink .7s steps(2) infinite}
+.br .eos{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:5px;white-space:nowrap}
+.verdict{font-family:var(--mono);font-size:12px;color:var(--text);margin-left:auto}
+.verdict b{color:var(--acc);font-size:15px;font-weight:500}
+
+/* 2. attention mask */
+body[data-view="attn"] .v-attn{display:grid}
+.v-attn{place-items:center;padding:78px 24px 70px;grid-template-columns:minmax(0,1fr) 230px;gap:22px}
+.mx{display:grid;grid-template-columns:38px repeat(13,1fr);gap:2px;width:min(100%,calc(100vh - 190px));font:500 12px var(--mono);justify-self:end}
+.mx div{aspect-ratio:1;display:grid;place-items:center;border-radius:3px}
+.mx .h{color:var(--muted)}
+.mx .h.g{color:var(--acc)} .mx .h.l{color:var(--loc)}
+.mx .c{background:var(--panel);outline:1px solid var(--line);outline-offset:-1px;transition:background .35s,opacity .35s}
+.mx .c.p{background:color-mix(in srgb,var(--muted) 45%,var(--panel))}
+.mx .c.g{background:color-mix(in srgb,var(--acc) 70%,var(--panel))}
+.mx .c.l{background:color-mix(in srgb,var(--loc) 70%,var(--panel))}
+.mx .c.x{background:repeating-linear-gradient(45deg,transparent 0 3px,color-mix(in srgb,var(--muted) 38%,transparent) 3px 4px),var(--panel)}
+.mx.focus .c:not(.rowon){opacity:.25}
+.mx .h.rowon{color:var(--text);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.mxside{justify-self:start;display:flex;flex-direction:column;gap:14px;font-size:13px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi p{margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kpi b{font:400 34px/1.1 var(--display);display:block}
+.kpi span{font-size:12px;color:var(--muted)}
+.legend{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px;outline:1px solid var(--line)}
+.reads{margin:0;min-height:5.6em;font-size:12.5px;color:var(--muted)}
+.reads b{color:var(--text);font-family:var(--mono);font-weight:500}
+
+/* 3. results */
+body[data-view="res"] .v-res{display:block}
+.v-res{padding:78px 24px 30px;overflow-y:auto}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:1040px;margin:0 auto}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.chart h3{margin:0;font-size:14px;font-weight:600}
+.chart .sub{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.bar{display:grid;grid-template-columns:132px 1fr 58px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0;color:var(--muted)}
+.bar .t{height:14px;border-radius:3px;background:var(--field);overflow:hidden}
+.bar .t i{display:block;height:100%;width:0;border-radius:3px;background:color-mix(in srgb,var(--muted) 55%,var(--panel));transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.bar b{font-family:var(--mono);font-weight:500;text-align:right;color:var(--text)}
+.bar.us{color:var(--text);font-weight:500}
+.bar.us .t i{background:var(--acc)}
+.fine{max-width:1040px;margin:14px auto 0;font-size:12px;color:var(--muted)}
+
+/* 4. pipeline */
+body[data-view="pipe"] .v-pipe{display:block}
+.pipe{position:absolute;left:0;right:0;top:84px;bottom:66px;overflow:auto;padding:0 20px}
+.pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:420px}
+.pipe.instant *{transition:none !important;animation:none !important}
+.pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
+.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .lbl{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:500}
+.pipe .tt{fill:var(--text);font-size:12px}
+.pv{opacity:0;transition:opacity .5s}
+.pv.on{opacity:1}
+.pop2{transform-box:fill-box;transform-origin:center}
+.pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
+.box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
+.zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
+.grp{fill:none;stroke:var(--arrow);stroke-dasharray:4 3;stroke-width:1.2}
+.ar{fill:none;stroke:var(--arrow);stroke-width:1.5;opacity:.55;transition:opacity .3s,stroke .3s}
+.ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
+.tg{fill:color-mix(in srgb,var(--acc) 28%,var(--panel));stroke:var(--acc);stroke-width:1.5}
+.tl2{fill:color-mix(in srgb,var(--loc) 22%,var(--panel));stroke:var(--loc);stroke-width:1.5}
+.tv{fill:color-mix(in srgb,var(--vid) 40%,var(--panel));stroke:var(--vid);stroke-width:1.2}
+.ta{fill:color-mix(in srgb,var(--aud) 40%,var(--panel));stroke:var(--aud);stroke-width:1.2}
+.tq{fill:var(--field);stroke:var(--arrow);stroke-width:1.2}
+.ts{fill:var(--panel);stroke:var(--text);stroke-width:1.5}
+.te{fill:var(--field);stroke:var(--muted);stroke-width:1.2}
+
+@keyframes tokin{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes dash{to{stroke-dashoffset:-10}}
+@keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 26%,transparent);background:color-mix(in srgb,var(--acc) 34%,transparent)}}
+
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{display:flex;flex-direction:column;gap:16px;height:auto;padding-bottom:22px}
+  .side{display:contents}
+  .side > *{margin:0 18px}
+  .side header{order:1;margin-top:20px}
+  h1{font-size:36px}
+  .lede{display:none}
+  .tabs{order:2}
+  .pipebtn{order:2;width:auto;margin-top:-8px !important}
+  .stage{order:3;height:88vh;min-height:620px;border-block:1px solid var(--line)}
+  .about{order:4}.steps{order:5}.controls{order:6;margin-top:0}
+  .hud{left:16px;right:16px;top:14px}
+  .hud h2{font-size:24px}
+  .hud p{display:none}
+  .bottom{padding:10px 16px 14px}
+  .v-race{padding:56px 12px 84px}
+  .strip{grid-template-columns:repeat(4,1fr)}
+  .strip img:nth-child(2n){display:none}
+  .strip::after{display:none}
+  .lanes{grid-template-columns:1fr;grid-template-rows:minmax(0,2fr) minmax(0,5fr)}
+  .br{grid-template-columns:28px 1fr}
+  .br time{display:none}
+  .v-attn{grid-template-columns:1fr;padding:56px 12px 96px;overflow-y:auto;place-items:start center}
+  .mx{justify-self:center;width:100%;font-size:9.5px;grid-template-columns:26px repeat(13,1fr)}
+  .mxside{justify-self:stretch}
+  .v-res{padding:56px 12px 20px}
+  .pipe{bottom:104px;padding:0 12px;top:56px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+/* Larger description text in the side column. */
+.side .lede{font-size:17.5px;line-height:1.5}
+.about{font-size:15.5px;line-height:1.5}
+.steps li::before{font-size:12.5px}
+.steps li strong{font-size:16px}
+.steps li span{font-size:14.5px;line-height:1.5}
+.hud p{font-size:14px}
+.prompt{font-size:14px}
+.home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
+.home:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body data-view="race">
+<main class="app">
+  <aside class="side">
+    <header>
+      <a class="home" href="../"><span aria-hidden="true">←</span> Home</a>
+      <p class="eyebrow">Dense video captioning · ECCV 2026</p>
+      <h1>Pad<em>Captioner</em></h1>
+      <p class="lede">PadCaptioner writes the captions for all events in a video at once. Dense video captioning becomes faster and better grounded.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" data-tab="race" aria-selected="true">Decoding race</button>
+      <button role="tab" data-tab="attn" aria-selected="false">Attention mask</button>
+      <button role="tab" data-tab="res" aria-selected="false">Results</button>
+    </div>
+    <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+
+    <p class="about" id="about"></p>
+    <ol class="steps" id="steps"></ol>
+
+    <div class="controls">
+      <div class="row">
+        <button class="btn" id="replay" type="button">Replay</button>
+        <button class="btn ghost" id="theme" type="button">Dark theme</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="Demo stage">
+    <div class="hud"><h2 id="hudtitle"></h2><p id="huddetail"></p></div>
+
+    <div class="view v-race">
+      <div class="strip" id="strip"></div>
+      <div class="tl" id="tl" aria-label="Video timeline, 0 to 147 seconds"></div>
+      <div class="lanes">
+        <section class="lane seq" id="laneseq">
+          <header><h3>Token by token <small>standard autoregressive</small></h3><span class="cnt"><b id="seqn">0</b> steps</span></header>
+          <div class="meter"><i id="seqbar"></i></div>
+          <div class="scroll" id="seqscroll"><p class="seqtxt" id="seqtxt"></p></div>
+        </section>
+        <section class="lane par" id="lanepar">
+          <header><h3>PadCaptioner <small>plan, then decode in parallel</small></h3><span class="cnt"><b id="parn">0</b> steps</span></header>
+          <div class="meter"><i id="parbar"></i></div>
+          <div class="plan" id="plan"><span class="lab">Plan</span></div>
+          <div class="scroll" id="branches"></div>
+        </section>
+      </div>
+      <div class="bottom">
+        <p class="cap">One step is one forward pass of the LLM · words stand in for tokens</p>
+        <label class="chk"><input type="checkbox" id="slow"> Slow motion</label>
+        <span class="verdict" id="verdict"></span>
+      </div>
+    </div>
+
+    <div class="view v-attn">
+      <div class="mx" id="mx" role="img" aria-label="Attention mask: rows are generated tokens, columns are the tokens they can read"></div>
+      <div class="mxside">
+        <div class="kpi"><p>ChronusAV · grounding F1</p><b id="kf1"></b><span id="kf1s"></span></div>
+        <div class="kpi"><p>ChronusAV · caption Sim</p><b id="ksim"></b><span>ablation, trained on 12K videos</span></div>
+        <ul class="legend">
+          <li><i style="background:color-mix(in srgb,var(--muted) 45%,var(--panel))"></i>reads the prefix P</li>
+          <li><i style="background:color-mix(in srgb,var(--acc) 70%,var(--panel))"></i>reads a global event token</li>
+          <li><i style="background:color-mix(in srgb,var(--loc) 70%,var(--panel))"></i>reads a local text token</li>
+          <li><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,color-mix(in srgb,var(--muted) 38%,transparent) 3px 4px)"></i>masked by this scheme</li>
+        </ul>
+        <p class="reads" id="reads"></p>
+      </div>
+      <div class="bottom">
+        <span class="seg" id="attnseg" role="group" aria-label="Attention scheme">
+          <button type="button" data-m="causal" aria-pressed="false">Causal</button>
+          <button type="button" data-m="self" aria-pressed="false">Own G only</button>
+          <button type="button" data-m="full" aria-pressed="true">Event-factorized (ours)</button>
+        </span>
+        <p class="cap">Rows: token being generated · columns: tokens it may read · hover a row</p>
+      </div>
+    </div>
+
+    <div class="view v-res"><div class="charts" id="charts"></div><p class="fine" id="fine"></p></div>
+
+    <div class="view v-pipe">
+      <div class="pipe" id="pipe"></div>
+      <div class="bottom">
+        <span class="cap" id="pcount" style="color:var(--acc)">Stage 1 of 5</span>
+        <button class="btn ghost" id="pprev" type="button">← Previous</button>
+        <button class="btn ghost" id="ppause" type="button">Pause</button>
+        <button class="btn ghost" id="pagain" type="button">Replay stage</button>
+        <button class="btn" id="pnext" type="button">Next stage →</button>
+        <label class="chk" style="margin-left:auto"><input type="checkbox" id="pauto"> Play all stages in a row</label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const SUP = ["¹","²","³","⁴","⁵","⁶","⁷"], SUB = ["₁","₂","₃","₄"];
+let run = 0, tab = "race";
+class Cancel extends Error {}
+const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run ? res() : rej(new Cancel()), ms));
+
+/* ---------- content ---------- */
+const VIEWS = {
+  race: {
+    title: "Decoding race",
+    about: "Both decoders caption the same 147-second cooking video, one forward pass per step. Parallel decoding finishes in far fewer steps. The captions are PadCaptioner’s output from the paper.",
+    steps: [
+      ["Plan the events", "The model generates one latent token G per event, in order. Each token is matched to a time span of the video, so the number of events and their boundaries come from the model."],
+      ["Switch", "A switch token S ends planning. Every G token becomes the anchor of its own caption branch."],
+      ["Decode all events in parallel", "Each step writes one token for every event at once. A branch stops by itself when it reaches its end-of-sequence token."],
+      ["The sequential decoder is still writing", "Token by token, it has to emit every timestamp and every word of every event in a single chain."]
+    ]
+  },
+  attn: {
+    title: "Event-factorized attention",
+    about: "Parallel decoding works only when each caption sees the right context. Compare three attention schemes; the scores come from the paper’s ablation.",
+    steps: [
+      ["Causal attention", "The usual mask. Tokens of one event can read text of other events, which mixes the branches up and performance collapses."],
+      ["Own G token only", "Each branch reads the prefix, its own anchor and its own earlier text. Branches no longer interfere, but they lose sight of the other events."],
+      ["Full G-token access", "Each branch also reads every global event token. Local text stays separate while the plan of the whole video stays visible."]
+    ]
+  },
+  res: {
+    title: "Results",
+    about: "Results reported in the paper. Latency is wall-clock time on one NVIDIA A6000 GPU.",
+    steps: [
+      ["More accurate", "On LongVALE, PadCaptioner (3B) is 6.7 F1 points and 6.1 Sim points above the previous best model, ChronusOmni (7B)."],
+      ["Faster", "3.8× less decoding time per video and 3.1× less per token than ChronusOmni."],
+      ["Where the gains come from", "Latent planning brings the accuracy. Parallel decoding then removes the extra latency while keeping that accuracy."]
+    ]
+  },
+  pipe: {
+    title: "Pipeline",
+    about: "How PadCaptioner works, shown one stage at a time. Click a stage to jump to it.",
+    steps: [
+      ["Inputs", "Video frames and their aligned audio are encoded into interleaved tokens. Together with the text instruction they form the prefix P."],
+      ["Latent global planning", "The LLM generates global event tokens G¹…Gᴷ one after another, then a switch token S. K is not fixed in advance."],
+      ["Grounding and aggregation", "Each G token is trained to be similar to the prefix tokens inside its event's time span, which also gives the event's timestamps. It then pools the audio-visual tokens of that span, weighted by attention."],
+      ["Restructure the dependencies", "The single chain is split into K subchains, each anchored by its own G token. All anchors go in together and the first token of every caption comes out in one pass."],
+      ["Parallel decoding", "Each step feeds the last K tokens back and gets the next K. Tokens of one step share a position index, and a branch that emits EOS simply stops."]
+    ]
+  }
+};
+function setTexts(key){
+  const v = VIEWS[key];
+  $("about").textContent = v.about;
+  $("steps").innerHTML = "";
+  v.steps.forEach(([a, b]) => {
+    const li = document.createElement("li"), s = document.createElement("strong"), d = document.createElement("span");
+    s.textContent = a; d.textContent = b; li.append(s, d); $("steps").appendChild(li);
+  });
+  $("hudtitle").textContent = v.title; $("huddetail").textContent = "";
+}
+function setStep(k, text, keepTitle){
+  [...$("steps").children].forEach((li, i) => { li.classList.toggle("active", i === k); li.classList.toggle("done", i < k); });
+  const cur = $("steps").children[k];
+  if (cur && !keepTitle) $("hudtitle").textContent = cur.querySelector("strong").textContent;
+  if (text !== undefined) $("huddetail").textContent = text;
+}
+const detail = t => { $("huddetail").textContent = t; };
+
+/* ---------- 1. decoding race ---------- */
+const DUR = 147;
+const FRAMES = [3, 12, 20, 35, 45, 53, 64, 84, 101, 104, 111, 122, 127, 133, 140];
+const EVENTS = [
+  [0, 14, "A title screen presents \"Mango Barfi\" alongside a dessert image and an ingredient list set against a decorative red background.", "A female voice reads through the ingredients while music plays in the background."],
+  [16, 29, "A pair of hands presses and mashes mango pieces inside a bowl.", "The female narrator describes the process of mashing two mangoes."],
+  [30, 79, "Khoya is cooked and stirred in a pan, after which mango puree, dry fruits, and sugar are incorporated and the mixture is cooked down until it thickens.", "The narrator explains adding khoya, mashed mangoes, and sugar, accompanied by background music and occasional stirring sounds."],
+  [82, 109, "The thickened mixture is scooped into a metal tray, smoothed out into an even layer, scattered with chopped nuts, pressed firmly, and then sliced into square portions.", "The narrator describes transferring the mixture to the tray, leveling it out, topping it with dry fruits, pressing them in, and cutting the dessert into pieces."],
+  [110, 129, "A hand places the tray into the refrigerator, followed by a title card saying “3 Hours Later,” after which the tray is taken out.", "The narrator says to refrigerate for three hours before taking it out."],
+  [130, 138, "The completed mango barfi squares are arranged on a round plate, with nuts visible on top.", "The narrator announces that the mango barfi is ready."],
+  [139, 147, "A closing screen displays \"Thank you!\" alongside a YouTube channel link.", "Music continues to play."]
+];
+const K = EVENTS.length;
+const WORDS = EVENTS.map(e => ("Visual: " + e[2] + " Audio: " + e[3]).split(" "));
+const SEQ = [];                                   // the single chain: timestamp, then the words, event after event
+EVENTS.forEach((e, i) => { SEQ.push({ t: "[" + e[0] + "s-" + e[1] + "s]", ts: true }); WORDS[i].forEach(w => SEQ.push({ t: w })); });
+const MAXLEN = Math.max(...WORDS.map(w => w.length)), PAR_TOTAL = K + 1 + MAXLEN;
+let brEls = [], segEls = [], thumbs = [];
+
+function buildRace(){
+  $("strip").innerHTML = ""; $("tl").innerHTML = ""; $("branches").innerHTML = ""; $("seqtxt").innerHTML = "";
+  $("plan").innerHTML = '<span class="lab">Plan</span>'; $("verdict").innerHTML = "";
+  $("seqn").textContent = "0"; $("parn").textContent = "0"; $("seqbar").style.width = "0"; $("parbar").style.width = "0";
+  $("laneseq").classList.remove("fin"); $("lanepar").classList.remove("fin"); $("seqtxt").classList.add("caret");
+  thumbs = FRAMES.map((t, i) => { const im = document.createElement("img"); im.src = "img/f" + String(i + 1).padStart(2, "0") + ".webp"; im.alt = "Video frame at " + t + " seconds"; im.draggable = false; $("strip").appendChild(im); return im; });
+  segEls = EVENTS.map((e, i) => { const s = document.createElement("i"); s.style.left = e[0] / DUR * 100 + "%"; s.style.width = (e[1] - e[0]) / DUR * 100 + "%"; s.textContent = "G" + SUP[i]; $("tl").appendChild(s); return s; });
+  brEls = EVENTS.map((e, i) => {
+    const d = document.createElement("div"); d.className = "br";
+    d.innerHTML = '<span class="gtok" style="animation:none"></span><time></time><p></p>';
+    d.firstChild.textContent = "G" + SUP[i]; d.children[1].textContent = e[0] + "s–" + e[1] + "s";
+    $("branches").appendChild(d); return d;
+  });
+}
+function planTok(i){
+  const s = document.createElement("span"); s.className = "gtok" + (i === K ? " s" : ""); s.textContent = i === K ? "S" : "G" + SUP[i]; $("plan").appendChild(s);
+  if (i < K) { segEls[i].classList.add("on"); brEls[i].classList.add("on"); thumbs.forEach((im, f) => { if (FRAMES[f] >= EVENTS[i][0] && FRAMES[f] <= EVENTS[i][1]) im.classList.add("on"); }); }
+}
+function seqTok(k){
+  const tk = SEQ[k], el = document.createElement(tk.ts ? "b" : "span"); el.textContent = (k ? " " : "") + tk.t; $("seqtxt").appendChild(el);
+  $("seqscroll").scrollTop = 1e6;
+}
+function parStep(s){                               // s counts forward passes of the parallel decoder, from 1
+  if (s <= K) planTok(s - 1);
+  else if (s === K + 1) { planTok(K); brEls.forEach(b => b.classList.add("live")); }
+  else { const j = s - K - 2; WORDS.forEach((w, i) => { const p = brEls[i].children[2]; if (j < w.length) p.append((j ? " " : "") + w[j]); else if (j === w.length) { brEls[i].classList.remove("live"); const e = document.createElement("span"); e.className = "eos"; e.textContent = "EOS"; p.appendChild(e); } }); }
+}
+function raceCounters(s){
+  const a = Math.min(s, SEQ.length), b = Math.min(s, PAR_TOTAL);
+  $("seqn").textContent = a; $("parn").textContent = b;
+  $("seqbar").style.width = a / SEQ.length * 100 + "%"; $("parbar").style.width = b / SEQ.length * 100 + "%";
+}
+function raceDone(){
+  $("seqtxt").classList.remove("caret"); $("laneseq").classList.add("fin");
+  $("verdict").innerHTML = "<b>" + (SEQ.length / PAR_TOTAL).toFixed(1) + "×</b> fewer steps in this example";
+}
+async function playRace(){
+  const my = ++run; buildRace();
+  try {
+    setStep(0, "K is inferred by the model");
+    await sleep(700, my);
+    for (let s = 1; s <= SEQ.length; s++) {
+      const tick = $("slow").checked ? 260 : 75;
+      if (s <= SEQ.length) seqTok(s - 1);
+      if (s <= PAR_TOTAL) parStep(s);
+      raceCounters(s);
+      if (s <= K) { setStep(0, "G" + SUP[s - 1] + " → " + EVENTS[s - 1][0] + "s–" + EVENTS[s - 1][1] + "s"); segEls.forEach((e, i) => e.classList.toggle("hot", i === s - 1)); await sleep(Math.max(tick, 420), my); continue; }
+      if (s === K + 1) { segEls.forEach(e => e.classList.remove("hot")); setStep(1, K + " events planned"); await sleep(900, my); continue; }
+      if (s < PAR_TOTAL) setStep(2, K + " tokens per step");
+      if (s === PAR_TOTAL) { $("lanepar").classList.add("fin"); setStep(3, "PadCaptioner finished in " + PAR_TOTAL + " steps"); await sleep(900, my); }
+      await sleep(s > PAR_TOTAL ? Math.min(tick, 40) : tick, my);
+    }
+    raceDone(); detail(SEQ.length + " steps vs " + PAR_TOTAL);
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+function finalRace(){
+  ++run; buildRace();
+  for (let s = 1; s <= SEQ.length; s++) { seqTok(s - 1); if (s <= PAR_TOTAL) parStep(s); }
+  raceCounters(SEQ.length); $("lanepar").classList.add("fin"); raceDone(); setStep(3, SEQ.length + " steps vs " + PAR_TOTAL);
+  $("steps").classList.add("open");
+}
+
+/* ---------- 2. attention mask ---------- */
+const NB = 3, NS = 3;                              // three events, three decoding steps, as in the paper's figure
+const COLS = [{ k: "p", t: "P" }], ROWS = [];
+for (let i = 0; i < NB; i++) { COLS.push({ k: "g", i, t: "G" + SUP[i] }); ROWS.push({ k: "g", i, t: "G" + SUP[i] }); }
+ROWS.push({ k: "s", t: "S" });
+for (let j = 0; j < NS; j++) for (let i = 0; i < NB; i++) { COLS.push({ k: "l", i, j, t: "L" + SUP[i] + SUB[j] }); ROWS.push({ k: "l", i, j, t: "L" + SUP[i] + SUB[j] }); }
+const ATT = {
+  causal: { f1: "38.7", sim: "19.9", note: "standard causal mask", step: 0 },
+  self:   { f1: "59.8", sim: "37.6", note: "own G token only", step: 1 },
+  full:   { f1: "61.8", sim: "38.8", note: "full G-token access", step: 2 }
+};
+let attMode = "full";
+// What a row may read. 1 = visible, 0 = not yet generated (never visible), -1 = masked by this scheme though causal order would allow it.
+function sees(r, c, mode){
+  if (c.k === "p") return 1;
+  if (r.k === "g") return c.k === "g" && c.i < r.i ? 1 : 0;
+  if (r.k === "s") return c.k === "g" ? 1 : 0;
+  if (c.k === "g") return (mode === "self" && c.i !== r.i) ? -1 : 1;
+  // local column: the input that produces L(i,j) is L(i,j-1); causally it sees every input at or before that one
+  const before = c.j < r.j - 1 || (c.j === r.j - 1 && c.i <= r.i);
+  if (!before) return 0;
+  if (mode === "causal") return 1;
+  return c.i === r.i ? 1 : -1;
+}
+function buildMx(){
+  const mx = $("mx"); mx.innerHTML = "";
+  const add = (cls, t) => { const d = document.createElement("div"); d.className = cls; if (t) d.textContent = t; mx.appendChild(d); return d; };
+  add("h");
+  COLS.forEach(c => add("h " + c.k, c.t));
+  ROWS.forEach((r, ri) => {
+    const h = add("h " + r.k, r.t); h.dataset.r = ri;
+    COLS.forEach(c => { const v = sees(r, c, attMode), d = add("c" + (v === 1 ? " " + c.k : v === -1 ? " x" : "")); d.dataset.r = ri; });
+  });
+  const a = ATT[attMode];
+  $("kf1").textContent = a.f1; $("ksim").textContent = a.sim; $("kf1s").textContent = a.note;
+  $("attnseg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === attMode));
+  setStep(a.step, a.note, true); $("steps").classList.add("open");
+  $("reads").textContent = "Hover a row to see what that token reads.";
+}
+function rowInfo(ri){
+  const r = ROWS[ri], vis = [], blk = [];
+  COLS.forEach(c => { const v = sees(r, c, attMode); if (v === 1) vis.push(c.t); else if (v === -1) blk.push(c.t); });
+  $("reads").innerHTML = "<b></b> reads <b></b>" + (blk.length ? " and is masked from <b></b>" : "") + ".";
+  const bs = $("reads").querySelectorAll("b"); bs[0].textContent = r.t; bs[1].textContent = vis.join(" "); if (blk.length) bs[2].textContent = blk.join(" ");
+}
+$("mx").addEventListener("pointermove", e => {
+  const r = e.target.dataset && e.target.dataset.r; if (r === undefined) return;
+  $("mx").classList.add("focus"); $("mx").querySelectorAll("[data-r]").forEach(d => d.classList.toggle("rowon", d.dataset.r === r)); rowInfo(+r);
+});
+$("mx").addEventListener("pointerleave", () => { $("mx").classList.remove("focus"); $("mx").querySelectorAll(".rowon").forEach(d => d.classList.remove("rowon")); });
+$("attnseg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { ++run; attMode = b.dataset.m; buildMx(); }));
+async function playAttn(){
+  const my = ++run;
+  try { for (const m of ["causal", "self", "full"]) { attMode = m; buildMx(); await sleep(reduced ? 0 : 2600, my); } } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+
+/* ---------- 3. results ---------- */
+const CHARTS = [
+  { h: "Event grounding, F1", s: "LongVALE · higher is better", rows: [["LongVALE-LLM (7B)", 31.2], ["Qwen3-Omni (30B-A3B)", 34.2], ["video-SALMONN 2+ (3B)", 35.5], ["ChronusOmni (7B)", 49.7], ["PadCaptioner (3B)", 56.4, 1]] },
+  { h: "Event captioning, Sim", s: "LongVALE · higher is better", rows: [["video-SALMONN 2+ (3B)", 26.6], ["LongVALE-LLM (7B)", 37.2], ["Qwen3-Omni (30B-A3B)", 45.8], ["ChronusOmni (7B)", 52.4], ["PadCaptioner (3B)", 58.5, 1]] },
+  { h: "Decoding time per video", s: "LongVALE · milliseconds · lower is better", u: " ms", rows: [["ChronusOmni (7B)", 16162.1], ["PadCaptioner (3B)", 4283.8, 1], ["video-SALMONN 2+ (3B)", 2706.8]] },
+  { h: "Decoding time per token", s: "LongVALE · milliseconds · lower is better", u: " ms", rows: [["ChronusOmni (7B)", 41.3], ["video-SALMONN 2+ (3B)", 22.5], ["PadCaptioner (3B)", 13.4, 1]] },
+  { h: "Ablation: grounding F1", s: "ChronusAV, 12K training videos · higher is better", rows: [["Baseline", 32.7], ["+ latent planning", 61.5], ["+ parallel decoding", 61.8, 1]] },
+  { h: "Ablation: time per video", s: "ChronusAV, 12K training videos · milliseconds · lower is better", u: " ms", rows: [["Baseline", 7798.7], ["+ latent planning", 12405.1], ["+ parallel decoding", 7598.2, 1]] }
+];
+function playRes(){
+  ++run; $("charts").innerHTML = ""; $("steps").classList.add("open");
+  CHARTS.forEach(c => {
+    const el = document.createElement("section"); el.className = "chart";
+    const h = document.createElement("h3"); h.textContent = c.h; const s = document.createElement("p"); s.className = "sub"; s.textContent = c.s; el.append(h, s);
+    const max = Math.max(...c.rows.map(r => r[1]));
+    c.rows.forEach(r => {
+      const b = document.createElement("div"); b.className = "bar" + (r[2] ? " us" : "");
+      b.innerHTML = "<span></span><span class='t'><i></i></span><b></b>"; b.children[0].textContent = r[0]; b.children[2].textContent = r[1].toLocaleString("en-US") ;
+      el.appendChild(b); const w = r[1] / max * 100 + "%";
+      if (reduced) b.querySelector("i").style.width = w; else requestAnimationFrame(() => requestAnimationFrame(() => { b.querySelector("i").style.width = w; }));
+    });
+    $("charts").appendChild(el);
+  });
+  $("fine").textContent = "The 3B base model video-SALMONN 2+ takes less time per video because it writes much shorter captions, which also shows in its lower scores; per token PadCaptioner is the fastest. Sim is the caption similarity metric used by the benchmarks.";
+}
+
+/* ---------- 4. pipeline walkthrough ---------- */
+const pq = sel => document.querySelectorAll("#pipe " + sel);
+const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
+const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
+let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
+function pipeSVG(){
+  const o = [];
+  const ar = (cls, d) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"/>';
+  const tok = (cls, kind, x, y, t, w) => { w = w || 28; return '<g class="pv pop2 ' + cls + '"><rect class="' + kind + '" x="' + (x - w/2) + '" y="' + (y - 13) + '" width="' + w + '" height="26" rx="4"/>' + (t ? '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + t + '</text>' : "") + '</g>'; };
+  o.push('<svg viewBox="0 0 1000 560" role="img" aria-label="Animated diagram of the PadCaptioner pipeline"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+  // LLM
+  o.push('<rect class="box llm" x="40" y="318" width="920" height="72" rx="14"/><text class="lbl" x="64" y="359" style="font-weight:600">LLM</text>');
+  o.push('<path d="M545,306 V402" style="stroke:var(--arrow);stroke-dasharray:6 4;stroke-width:1.5"/><text class="lbl pv plan" x="420" y="359" text-anchor="middle">Latent planning</text><text class="lbl pv pd" x="750" y="359" text-anchor="middle">Parallel decoding</text>');
+  // prefix
+  const seq = "vvavavva";
+  [...seq].forEach((k, i) => o.push(tok("in", k === "v" ? "tv" : "ta", 62 + i * 26, 440, "", 20)));
+  o.push(tok("in", "tq", 292, 440, "", 20) + tok("in", "tq", 318, 440, "", 20));
+  o.push('<text class="pv in" x="153" y="478" text-anchor="middle">interleaved <tspan style="fill:var(--vid)">video</tspan>–<tspan style="fill:var(--aud)">audio</tspan> tokens</text><text class="pv in" x="305" y="478" text-anchor="middle">instruction</text><text class="pv in" x="190" y="500" text-anchor="middle">prefix P</text>');
+  o.push(ar("a-in", "M153,424 V394") + ar("a-in", "M305,424 V394"));
+  // planning tokens: generated above, fed back below
+  for (let i = 0; i < 3; i++) {
+    const x = 400 + i * 40;
+    o.push(ar("a-g g" + i, "M" + x + ",316 V296") + tok("gout g" + i, "tg", x, 280, "G" + SUP[i]));
+    o.push(tok("gin g" + i, "tg", x, 440, "G" + SUP[i]) + ar("a-gin g" + i, "M" + x + ",424 V394"));
+  }
+  o.push(ar("a-s", "M520,316 V296") + tok("sout", "ts", 520, 280, "S"));
+  // grounding + aggregation zone
+  o.push('<rect class="zone" x="40" y="34" width="480" height="196" rx="14"/><text class="zt" x="56" y="56">Grounding and adaptive aggregation</text>' + ar("a-agg", "M440,264 V234"));
+  o.push('<path class="pv tline" d="M64,196 H496" style="stroke:var(--arrow);stroke-width:1.5"/><text class="pv tline" x="496" y="216" text-anchor="end">video timeline</text>');
+  const SEGS = [[70, 190], [200, 350], [360, 490]];
+  SEGS.forEach((s, i) => {
+    const cx = (s[0] + s[1]) / 2;
+    o.push('<rect class="pv pop2 gseg g' + i + '" x="' + s[0] + '" y="190" width="' + (s[1] - s[0]) + '" height="12" rx="3" style="fill:color-mix(in srgb,var(--acc) 45%,var(--panel));stroke:var(--acc)"/>');
+    o.push(tok("gz g" + i, "tg", cx, 88, "G" + SUP[i]));
+    [-36, -12, 12, 36].forEach((dx, n) => {
+      const kind = (n + i) % 2 ? "ta" : "tv", wgt = [[1, .3, .55, .35], [.3, 1, .5, .3], [.5, .25, .35, 1]][i][n];
+      o.push(tok("agt g" + i, kind, cx + dx, 158, "", 18));
+      o.push('<path class="ar a-w g' + i + '" d="M' + (cx + dx) + ',143 L' + (cx + dx * 0.25) + ',106" marker-end="url(#ah)" style="stroke-width:' + (1 + wgt * 2.2).toFixed(1) + ';opacity:' + (0.25 + wgt * 0.75).toFixed(2) + '"/>');
+    });
+  });
+  // parallel decoding: three steps, K = 3 tokens in and out at each
+  for (let j = 0; j < 3; j++) {
+    const cx = 640 + j * 120;
+    o.push('<rect class="grp pv pin' + j + '" x="' + (cx - 50) + '" y="423" width="100" height="34" rx="6"/><rect class="grp pv pout' + j + '" x="' + (cx - 50) + '" y="263" width="100" height="34" rx="6"/>');
+    for (let i = 0; i < 3; i++) {
+      o.push(tok("pin" + j, j ? "tl2" : "tg", cx - 32 + i * 32, 440, j ? "L" + SUP[i] + SUB[j - 1] : "G" + SUP[i]));
+      o.push(tok("pout" + j, "tl2", cx - 32 + i * 32, 280, "L" + SUP[i] + SUB[j]));
+    }
+    o.push(ar("a-pin" + j, "M" + cx + ",421 V394") + ar("a-pout" + j, "M" + cx + ",316 V301"));
+  }
+  o.push('<text class="pv pin0" x="640" y="478" text-anchor="middle">anchors</text><text class="pv pin1" x="760" y="478" text-anchor="middle">step 1 output</text><text class="pv pin2" x="880" y="478" text-anchor="middle">step 2 output</text>');
+  // subchains
+  o.push('<rect class="zone" x="560" y="34" width="400" height="196" rx="14"/><text class="zt" x="576" y="56">K event subchains</text>');
+  const ENDS = [4, 2, 3];
+  for (let i = 0; i < 3; i++) {
+    const y = 92 + i * 46;
+    o.push(tok("ch c0", "tg", 596, y, "G" + SUP[i]));
+    for (let j = 0; j < 4; j++) {
+      const x = 656 + j * 60;
+      if (j < ENDS[i]) o.push(ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 17)) + tok("ch c" + (j + 1), "tl2", x, y, "L" + SUP[i] + SUB[j]));
+      else if (j === ENDS[i]) o.push(ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 22)) + tok("ch c" + (j + 1), "te", x, y, "EOS", 38));
+    }
+    if (ENDS[i] === 4) o.push(ar("a-ch c5", "M" + (656 + 196) + "," + y + " H" + (656 + 218)) + tok("ch c5", "te", 656 + 240, y, "EOS", 38));
+  }
+  o.push('</svg>');
+  return o.join("");
+}
+const P_STAGES = [
+  async x => {
+    if (!x.fast) detail("video + audio + instruction");
+    pon(".in"); await x.sl(1000);
+    if (!x.fast) pcls(".llm", "hot");
+    await x.live(".a-in", 1600); pcls(".llm", "hot", false);
+  },
+  async x => {
+    pon(".plan");
+    for (let i = 0; i < 3; i++) {
+      if (!x.fast) detail("generate G" + SUP[i]);
+      await x.live(".a-g.g" + i, 700); pon(".gout.g" + i); await x.sl(500);
+      pon(".gin.g" + i); await x.live(".a-gin.g" + i, 700);
+    }
+    if (!x.fast) detail("switch token S ends planning");
+    await x.live(".a-s", 700); pon(".sout"); await x.sl(900);
+  },
+  async x => {
+    if (!x.fast) detail("match each G token to a time span");
+    await x.live(".a-agg", 900); pon(".tline");
+    for (let i = 0; i < 3; i++) { pon(".gz.g" + i); await x.sl(350); pon(".gseg.g" + i); await x.sl(550); }
+    if (!x.fast) detail("pool the span's audio-visual tokens, weighted by attention");
+    for (let i = 0; i < 3; i++) { pon(".agt.g" + i); await x.live(".a-w.g" + i, 1100); }
+    await x.sl(600);
+  },
+  async x => {
+    pon(".pd");
+    if (!x.fast) detail("each G token anchors one subchain");
+    pon(".ch.c0"); await x.sl(1200);
+    if (!x.fast) detail("all anchors enter together");
+    pon(".pin0"); await x.live(".a-pin0", 1100);
+    if (!x.fast) { detail("first token of every caption, one pass"); pcls(".llm", "hot"); }
+    await x.live(".a-pout0", 900); pon(".pout0"); pcls(".llm", "hot", false);
+    await x.live(".a-ch.c1", 700); pon(".ch.c1"); await x.sl(700);
+  },
+  async x => {
+    for (let j = 1; j < 3; j++) {
+      if (!x.fast) detail("step " + (j + 1) + ": feed back K tokens, get K more");
+      await x.live(".a-fb" + j, 900); pon(".pin" + j);
+      await x.live(".a-pin" + j, 800); await x.live(".a-pout" + j, 800); pon(".pout" + j);
+      await x.live(".a-ch.c" + (j + 1), 600); pon(".ch.c" + (j + 1)); await x.sl(500);
+    }
+    if (!x.fast) detail("branches stop independently at EOS");
+    await x.live(".a-ch.c4", 700); pon(".ch.c4"); await x.sl(700);
+    await x.live(".a-ch.c5", 700); pon(".ch.c5"); await x.sl(500);
+    detail("K grounded captions, decoded in parallel");
+  }
+];
+function playerUI(){
+  $("pprev").disabled = pStage === 0; $("ppause").disabled = !pBusy; $("ppause").textContent = pPaused ? "Resume" : "Pause";
+  const lastSt = pStage === P_STAGES.length - 1;
+  $("pnext").textContent = lastSt ? "Start over" : "Next stage →";
+  $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
+}
+async function runFrom(k){
+  const my = ++run; pPaused = false;
+  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
+  const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
+  const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
+  try {
+    boxEl.classList.add("instant");
+    for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    for (let j = k; j < P_STAGES.length; j++) {
+      pStage = j; pBusy = true; setStep(j, ""); playerUI();
+      await wait(350);
+      await P_STAGES[j](slow);
+      pBusy = false; playerUI();
+      if (!pAuto || j === P_STAGES.length - 1) break;
+      await wait(1500);
+    }
+  } catch (e) { if (!(e instanceof Cancel)) throw e; }
+}
+async function pipeFinal(){
+  ++run; $("pipe").innerHTML = pipeSVG();
+  const fast = { fast: true, sl: async () => {}, live: async () => {} };
+  for (const st of P_STAGES) await st(fast);
+  pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, ""); playerUI();
+}
+$("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
+$("pagain").addEventListener("click", () => runFrom(pStage));
+$("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
+$("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
+$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
+$("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
+
+/* ---------- navigation ---------- */
+const HASH = { race: "race", attn: "attention", res: "results", pipe: "pipeline" };
+function openTab(t, push){
+  if (!HASH[t]) t = "race";
+  tab = t; document.body.dataset.view = t;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  $("steps").className = "steps" + (t === "pipe" ? " click" : "");
+  setTexts(t);
+  $("replay").style.display = t === "pipe" ? "none" : "";
+  if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
+  start();
+}
+function start(){
+  if (tab === "race") reduced ? finalRace() : playRace();
+  else if (tab === "attn") playAttn();
+  else if (tab === "res") playRes();
+  else reduced ? pipeFinal() : runFrom(0);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab, true)));
+$("pipebtn").addEventListener("click", () => openTab("pipe", true));
+$("replay").addEventListener("click", start);
+const isDark = () => { const r = document.documentElement; return r.dataset.theme === "dark"; };
+const themeLabel = () => { $("theme").textContent = isDark() ? "Light theme" : "Dark theme"; };
+$("theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; themeLabel(); });
+const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "race";
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
+themeLabel();
+openTab(fromHash());
+</script>
+<script>
+// Opened from disk or a local server: point the cross-page links at the local files instead of the hosted pages.
+if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  document.querySelectorAll("a[data-local]").forEach(a => { a.href = a.dataset.local; if (a.dataset.same) a.removeAttribute("target"); });
+}
+</script>
+</body>
+</html>
