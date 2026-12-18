@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Siyi Jiao</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
@@ -29,26 +31,16 @@ sub{font-size:.72em;line-height:0}
 .me .col{align-self:center}
 .col p{text-align:justify;hyphens:auto}
 .photo{margin:0}
-.pstack{position:relative;display:block;width:100%;aspect-ratio:616/673;padding:0;border:0;background:none;cursor:zoom-in}
-.pstack img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;box-sizing:border-box;border:4px solid #fff;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:transform .35s ease}
-.pstack img:nth-child(1){z-index:3}
-.pstack img:nth-child(2){z-index:2;object-position:45% 50%;transform:rotate(-5deg) translate(-5px,3px)}
-.pstack img:nth-child(3){z-index:1;transform:rotate(5deg) translate(6px,5px)}
-.pstack:hover img:nth-child(1),.pstack:focus-visible img:nth-child(1){transform:translateY(-4px)}
-.pstack:hover img:nth-child(2),.pstack:focus-visible img:nth-child(2){transform:rotate(-10deg) translate(-16px,6px)}
-.pstack:hover img:nth-child(3),.pstack:focus-visible img:nth-child(3){transform:rotate(10deg) translate(16px,8px)}
-.pstack:focus-visible{outline:2px solid var(--accent);outline-offset:8px}
-.lb{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(24,23,20,.9)}
-.lb[hidden]{display:none}
-.lb img{max-width:min(88vw,1000px);max-height:84vh;border:5px solid #fff;border-radius:3px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
-.lb button{position:absolute;border:0;background:none;color:#f2f0ea;font:300 34px/1 var(--font-mono);cursor:pointer;padding:14px;opacity:.8}
-.lb button:hover{opacity:1}
-.lb .lb-x{top:10px;right:14px;font-size:28px}
-.lb .lb-p{left:8px;top:50%;transform:translateY(-50%)}
-.lb .lb-n{right:8px;top:50%;transform:translateY(-50%)}
-.lb .lb-c{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#cfccc4;font-family:var(--font-mono);font-size:12px}
+.photo img{display:block;width:100%;height:auto;box-sizing:border-box;border:4px solid #fff;border-radius:3px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .social{display:flex;justify-content:center;flex-wrap:wrap;gap:.6em;margin:.8em 0 .6em}
 .social .sep{color:#666}
+.info{list-style:none;margin:.9em 0 0;padding:0;display:grid;gap:.4em;font-size:.93em;line-height:1.3}
+.info li{display:flex;align-items:flex-start;gap:.6em}
+.info svg{flex:none;width:16px;height:16px;margin-top:.12em;fill:#55554c}
+.info .gh{fill:#24292f}
+.info .li{fill:#0a66c2}
+.info a{color:var(--ink)}
+.info a:hover{color:var(--accent)}
 
 h2{margin:1.6rem 0 .2em;font-family:var(--font-mono);font-weight:400;font-size:.9rem;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 h2::before{content:"";display:block;border-top:1px solid var(--rule);margin:0 0 .45rem}
@@ -122,6 +114,8 @@ h2::before{content:"";display:block;border-top:1px solid var(--rule);margin:0 0 
 @keyframes grow{0%,8%{transform:scaleX(0)}45%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
 @keyframes late{0%,50%{opacity:0}60%,92%{opacity:1}100%{opacity:0}}
 
+.visits p{margin:.3em 0 .9em}
+.vmap{width:min(100%,420px);margin:0 auto}
 footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
 
 @media (max-width:720px){
@@ -149,16 +143,13 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
       <h1 class="name">Siyi Jiao</h1>
       <p>I am a PhD student in Computer Science at the <a target="_blank" rel="noopener" href="https://www.nus.edu.sg/">National University of Singapore (NUS)</a>, affiliated with the <a target="_blank" rel="noopener" href="https://www.comp.nus.edu.sg/">School of Computing</a> and the <a target="_blank" rel="noopener" href="https://ids.nus.edu.sg/">Institute of Data Science (IDS)</a>. I am co-advised by <a target="_blank" rel="noopener" href="https://www.comp.nus.edu.sg/~ngsk/">Prof. See-Kiong Ng</a> and <a target="_blank" rel="noopener" href="https://zjhzjh123.github.io/">Prof. Jiaheng Zhang</a>. Previously, I received my bachelor's and master's degrees from the <a target="_blank" rel="noopener" href="https://en-aia.hust.edu.cn/">School of Artificial Intelligence and Automation</a>, <a target="_blank" rel="noopener" href="https://english.hust.edu.cn/">Huazhong University of Science and Technology (HUST)</a>, where I was supervised by <a target="_blank" rel="noopener" href="https://scholar.google.com/citations?user=ky_ZowEAAAAJ&amp;hl=en">Prof. Nong Sang</a> and collaborated with <a target="_blank" rel="noopener" href="https://scholar.google.com/citations?user=4tku-lwAAAAJ&amp;hl=en">Prof. Changxin Gao</a>.</p>
     <p>I work on visual generative modeling, multimodal learning, and controllable image generation and editing.</p>
-      <div class="social">
-        <a href="mailto:siyijiao@u.nus.edu">Email</a>
-        <span class="sep">|</span>
-        <a target="_blank" rel="noopener" href="https://github.com/JiaoSiyi">Github</a>
-        <span class="sep">|</span>
-        <a target="_blank" rel="noopener" href="https://www.linkedin.com/in/siyi-jiao-31735528b/">LinkedIn</a>
-      </div>
     </div>
-    <figure class="photo">
-      <button class="pstack" type="button" aria-label="Open photos of Siyi Jiao (3)"><img src="img/me.webp" alt="Siyi Jiao with two cartoon statues" width="616" height="673"><img src="img/me_2.webp" alt="Siyi Jiao sitting by the sea" width="900" height="675"><img src="img/me_3.webp" alt="Siyi Jiao on a stone bridge by a canal" width="700" height="949"></button>
+    <figure class="photo"><img src="img/me.webp" alt="Portrait of Siyi Jiao" width="616" height="673">
+        <ul class="info">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm17 3.2-8 5.3-8-5.3V18h16V7.2zM19.4 6H4.6l7.4 4.9L19.4 6z"/></svg><a href="mailto:siyijiao@u.nus.edu">Email</a></li>
+          <li><svg class="gh" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg><a target="_blank" rel="noopener" href="https://github.com/JiaoSiyi">GitHub</a></li>
+          <li><svg class="li" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg><a target="_blank" rel="noopener" href="https://www.linkedin.com/in/siyi-jiao-31735528b/">LinkedIn</a></li>
+        </ul>
     </figure>
   </div>
 </header>
@@ -240,31 +231,12 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
   </ul>
 </main>
 
+<section class="visits">
+  <h2>Visitor Map</h2>
+  <p>Thanks for stopping by! If you are interested in collaborating, feel free to reach me via email at <a href="mailto:siyijiao@u.nus.edu">siyijiao@u.nus.edu</a>.</p>
+  <div class="vmap"><script type='text/javascript' id='mapmyvisitors' src='https://mapmyvisitors.com/map.js?cl=ffffff&w=a&t=n&d=25adi_3I9UHzD7ZchTtN4YYFN1RfbTG3_pjnHn3-aJM&co=73aed8&cmo=f4ee76&cmn=9bdb58&ct=e2e2e2'></script></div>
+</section>
 <footer>© Siyi Jiao</footer>
 
-<div class="lb" hidden role="dialog" aria-modal="true" aria-label="Photos">
-  <img alt="">
-  <button class="lb-x" type="button" aria-label="Close">×</button>
-  <button class="lb-p" type="button" aria-label="Previous photo">‹</button>
-  <button class="lb-n" type="button" aria-label="Next photo">›</button>
-  <div class="lb-c"></div>
-</div>
-<script>
-(function(){
-  var stack=document.querySelector('.pstack'),lb=document.querySelector('.lb');
-  if(!stack||!lb)return;
-  var pics=[].slice.call(stack.querySelectorAll('img')),big=lb.querySelector('img'),cnt=lb.querySelector('.lb-c'),i=0;
-  function show(k){i=(k+pics.length)%pics.length;big.src=pics[i].src;big.alt=pics[i].alt;cnt.textContent=(i+1)+' / '+pics.length;}
-  function open(){show(0);lb.hidden=false;document.body.style.overflow='hidden';lb.querySelector('.lb-x').focus();}
-  function close(){lb.hidden=true;document.body.style.overflow='';stack.focus();}
-  stack.addEventListener('click',open);
-  lb.querySelector('.lb-x').addEventListener('click',close);
-  lb.querySelector('.lb-p').addEventListener('click',function(e){e.stopPropagation();show(i-1);});
-  lb.querySelector('.lb-n').addEventListener('click',function(e){e.stopPropagation();show(i+1);});
-  big.addEventListener('click',function(e){e.stopPropagation();show(i+1);});
-  lb.addEventListener('click',close);
-  document.addEventListener('keydown',function(e){if(lb.hidden)return;if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(i-1);else if(e.key==='ArrowRight')show(i+1);});
-})();
-</script>
 </body>
 </html>
