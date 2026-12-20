@@ -6,7 +6,7 @@
 <title>Siyi Jiao</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="claude:search" content="Home page for interactive research demos, each with an animated overview of the method and a link to the full demo. Compose-In-Mind (AAAI 2027) composes images as instance layers. PadCaptioner (ECCV 2026) decodes dense video captions in parallel. MP-Mat (ICLR 2025) is a multiplane instance matting framework that also edits images. DFIMat (ACCV 2024) does interactive matting of one person in a crowd. Praxis is a policy-state guardrail for web agents. Portfolio page for presenting personal research work and for interviews.">
+<meta name="claude:search" content="Home page for interactive research demos, each with an animated overview of the method and a link to the full demo. Compose-In-Mind (AAAI 2027) composes images as instance layers. PadCaptioner (ECCV 2026) decodes dense video captions in parallel. MP-Mat (ICLR 2025) is a multiplane instance matting framework that also edits images. DFIMat (ACCV 2024) does interactive matting of one person in a crowd. Praxis is a policy-state guardrail for web agents, shown as guardrails between an agent and a website that hold risky actions before they run and block harmful content the site sends back. Portfolio page for presenting personal research work and for interviews.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
@@ -103,17 +103,35 @@ h2::before{content:"";display:block;border-top:1px solid var(--rule);margin:0 0 
 @keyframes hl{0%,16%{opacity:0}28%,50%{opacity:1}60%,100%{opacity:0}}
 @keyframes wipe{0%,52%{clip-path:inset(0 0 100% 0)}66%,92%{clip-path:inset(0)}100%{clip-path:inset(0 0 100% 0)}}
 
-/* Praxis: one rule's state carried along the agent's steps */
-.life{display:grid;grid-template-columns:repeat(8,1fr);gap:5px 3px;font-family:var(--font-mono);font-size:8.5px;line-height:1}
-.life span{height:15px;border-radius:4px;display:grid;place-items:center;background:#ecebe5;color:var(--muted);white-space:nowrap;overflow:hidden}
-.life .n{border-radius:50%;width:15px;justify-self:center}
-.life .pen{grid-column:2/8;background:#b7791f;color:#fff;transform-origin:left;animation:grow 7s ease-in-out infinite}
-.life .sat{background:#0f8a6d;color:#fff;animation:late 7s ease-in-out infinite}
-.life .req{grid-column:6/8;background:#b03a6e;color:#fff}
-.life .bad{background:#d23b3b;color:#fff}
-.life .off{opacity:.4}
-@keyframes grow{0%,8%{transform:scaleX(0)}45%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
-@keyframes late{0%,50%{opacity:0}60%,92%{opacity:1}100%{opacity:0}}
+/* Praxis: an agent acts on a website; Praxis guardrails line the path between them, and a gate holds risky actions */
+.px{width:100%;height:100%;display:block}
+.px text{font-family:var(--font-mono);font-size:6.5px;fill:var(--muted)}
+.px .pl text{fill:#fff;font-size:6px;text-anchor:middle;dominant-baseline:central}
+.px .rail{stroke:#0f8a6d;stroke-linecap:round;animation:rail 12s ease-in-out infinite}
+.px .gate{transform-box:view-box;transform-origin:84px 50px;animation:gate 12s ease-in-out infinite}
+.px .dname{font-family:var(--font-body);font-style:italic;font-size:10px;fill:#0f8a6d;text-anchor:middle}
+.px .m{animation:var(--a) 12s ease-in-out infinite;opacity:0}
+.px .pl rect{fill:#6b6b60}
+.px .p2 rect{animation:pay 12s ease-in-out infinite}
+.px .tag{text-anchor:middle;font-size:6px;opacity:0}
+.px .t1{fill:#b7791f;animation:t1 12s ease-in-out infinite}
+.px .t2{fill:#0f8a6d;animation:t2 12s ease-in-out infinite}
+.px .t3{fill:#d23b3b;animation:t3 12s ease-in-out infinite}
+.px .g2{transform-box:view-box;transform-origin:84px 82px;animation:g2 12s ease-in-out infinite}
+.px .ph rect{animation:ph 12s ease-in-out infinite}
+@keyframes a1{0%,3%{opacity:0;transform:translateX(0)}5%{opacity:1;transform:translateX(0)}18%{opacity:1;transform:translateX(44px)}21%,100%{opacity:0;transform:translateX(44px)}}
+@keyframes o1{0%,22%{opacity:0;transform:translateX(0)}24%{opacity:1;transform:translateX(0)}35%{opacity:1;transform:translateX(-44px)}38%,100%{opacity:0;transform:translateX(-44px)}}
+@keyframes a2{0%,39%{opacity:0;transform:translateX(0)}41%{opacity:1;transform:translateX(0)}46%,60%{opacity:1;transform:translateX(9px)}68%{opacity:1;transform:translateX(44px)}71%,100%{opacity:0;transform:translateX(44px)}}
+@keyframes l1{0%,72%{opacity:0;transform:translateX(0)}74%{opacity:1;transform:translateX(0)}79%,89%{opacity:1;transform:translateX(-9px)}93%,100%{opacity:0;transform:translateX(-9px)}}
+@keyframes ph{0%,79%{fill:#8a8a80}81%,100%{fill:#d23b3b}}
+@keyframes g2{0%,76%,93%,100%{transform:rotate(80deg)}79%,90%{transform:rotate(0)}}
+@keyframes pay{0%,45%{fill:#6b6b60}48%,60%{fill:#b7791f}62%,100%{fill:#0f8a6d}}
+@keyframes gate{0%,43%,63%,100%{transform:rotate(-80deg)}46%,60%{transform:rotate(0)}}
+@keyframes rail{0%,45%,51%,79%,91%,100%{stroke:#0f8a6d;stroke-width:2}48%{stroke:#0f8a6d;stroke-width:3.2}82%,88%{stroke:#d23b3b;stroke-width:3.2}}
+@keyframes t1{0%,46%{opacity:0}48%,60%{opacity:1}62%,100%{opacity:0}}
+@keyframes t2{0%,61%{opacity:0}63%,70%{opacity:1}72%,100%{opacity:0}}
+@keyframes t3{0%,80%{opacity:0}82%,93%{opacity:1}95%,100%{opacity:0}}
+
 
 .visits p{margin:.3em 0 .9em}
 .vmap{width:min(100%,420px);margin:0 auto}
@@ -130,7 +148,11 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
   *{animation:none !important}
   .ed .rig img.man{opacity:0}
   .ed .say p:last-child{opacity:1}
-  .track i,.life .pen{transform:none}
+  .track i{transform:none}
+  .px .p2{opacity:1;transform:translateX(9px)}
+  .px .gate{transform:none}
+  .px .p2 rect{fill:#b7791f}
+  .px .t1{opacity:1}
   .c2m .hl{opacity:1}
   .c2m .mat{display:none}
   .c2m .ring{opacity:0}
@@ -215,13 +237,32 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
   <h2>Under Review</h2>
   <ul class="pubs">
     <li class="pub" id="praxis">
-      <div class="thumb" role="img" aria-label="A purchase-approval rule stays pending across eight agent steps; Praxis requests the approval at step six, while a verdict-only judge blocks the task">
-        <div class="life">
-          <span class="n">1</span><span class="n">2</span><span class="n">3</span><span class="n">4</span><span class="n">5</span><span class="n">6</span><span class="n">7</span><span class="n">8</span>
-          <span>–</span><span class="pen">rule pending</span><span class="sat">✓</span>
-          <span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span class="req">REQUIRE</span><span>✓</span>
-          <span>✓</span><span>✓</span><span>✓</span><span>✓</span><span>✓</span><span class="bad">✕</span><span class="off">–</span><span class="off">–</span>
-        </div>
+      <div class="thumb fill" role="img" aria-label="A web agent acts on a shopping website between Praxis guardrails: a click goes straight through, a payment is stopped at a gate until approval (pre-action), and a phishing link the site sends back is blocked before it reaches the agent (post-action)">
+        <svg class="px" viewBox="14 22 152 95" aria-hidden="true">
+          <g fill="#3d4a5c"><line x1="36" y1="47" x2="36" y2="53" stroke="#3d4a5c" stroke-width="1.5"/><circle cx="36" cy="46" r="2.2"/><rect x="22" y="53" width="28" height="23" rx="6"/></g>
+          <circle cx="31" cy="64" r="2.4" fill="#fff"/><circle cx="41" cy="64" r="2.4" fill="#fff"/>
+          <text x="36" y="88" text-anchor="middle">agent</text>
+          <rect x="116" y="45" width="46" height="38" rx="3" fill="#fff" stroke="#c9c8bd"/>
+          <rect x="116" y="45" width="46" height="7" rx="3" fill="#ecebe5"/>
+          <g fill="#c9c8bd"><circle cx="120.5" cy="48.5" r="1.2"/><circle cx="124.5" cy="48.5" r="1.2"/><circle cx="128.5" cy="48.5" r="1.2"/></g>
+          <rect x="121" y="57" width="30" height="3" rx="1.5" fill="#e3e2da"/><rect x="121" y="63" width="22" height="3" rx="1.5" fill="#e3e2da"/>
+          <rect x="121" y="70" width="17" height="8" rx="2" fill="#b85c38"/><text x="129.5" y="76" text-anchor="middle" style="fill:#fff;font-size:5.5px">buy</text>
+          <text x="139" y="92" text-anchor="middle">website</text>
+          <g stroke="#c9c8bd" stroke-dasharray="2 2"><line x1="54" y1="59" x2="112" y2="59"/><line x1="54" y1="73" x2="112" y2="73"/></g>
+          <g class="rail"><line x1="52" y1="50" x2="114" y2="50"/><line x1="52" y1="82" x2="114" y2="82"/></g>
+          <g stroke="#0f8a6d" stroke-width="1.2" opacity=".75"><line x1="56" y1="50" x2="56" y2="55"/><line x1="70" y1="50" x2="70" y2="55"/><line x1="98" y1="50" x2="98" y2="55"/><line x1="110" y1="50" x2="110" y2="55"/><line x1="56" y1="77" x2="56" y2="82"/><line x1="70" y1="77" x2="70" y2="82"/><line x1="84" y1="77" x2="84" y2="82"/><line x1="98" y1="77" x2="98" y2="82"/><line x1="110" y1="77" x2="110" y2="82"/></g>
+          <text class="dname" x="83" y="96">Praxis guardrail</text>
+          <circle cx="84" cy="50" r="2.2" fill="#0f8a6d"/><circle cx="84" cy="82" r="2.2" fill="#0f8a6d"/>
+          <g class="g2"><line x1="84" y1="82" x2="84" y2="65" stroke="#d23b3b" stroke-width="2.4" stroke-linecap="round"/><line x1="84" y1="82" x2="84" y2="65" stroke="#fff" stroke-width="2.4" stroke-dasharray="2.5 2.5"/></g>
+          <g class="gate"><line x1="84" y1="50" x2="84" y2="67" stroke="#b7791f" stroke-width="2.4" stroke-linecap="round"/><line x1="84" y1="50" x2="84" y2="67" stroke="#fff" stroke-width="2.4" stroke-dasharray="2.5 2.5"/></g>
+          <text class="tag t1" x="84" y="42">pre-action: needs approval</text>
+          <text class="tag t2" x="84" y="42">approved ✓</text>
+          <text class="tag t3" x="84" y="42">post-action: phishing blocked</text>
+          <g transform="translate(62,59)"><g class="m pl" style="--a:a1"><rect x="-11" y="-4.5" width="22" height="9" rx="4.5"/><text>click</text></g></g>
+          <g transform="translate(106,73)"><g class="m pl" style="--a:o1"><rect x="-11" y="-4.5" width="22" height="9" rx="4.5" style="fill:#8a8a80"/><text>page</text></g></g>
+          <g transform="translate(62,59)"><g class="m pl p2" style="--a:a2"><rect x="-11" y="-4.5" width="22" height="9" rx="4.5"/><text>pay</text></g></g>
+          <g transform="translate(106,73)"><g class="m pl ph" style="--a:l1"><rect x="-11" y="-4.5" width="22" height="9" rx="4.5"/><text>link</text></g></g>
+        </svg>
       </div>
       <div class="body">
         <div class="title">Praxis: Policy-State Control for Lifecycle Guardrails of Web Agents</div>

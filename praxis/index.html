@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Praxis policy-state guardrail demo</title>
-<meta name="claude:search" content="Interactive demo of Praxis, a lifecycle guardrail for LLM web agents that treats guarding as compliance control. An animated scene shows a target agent, a shopping website and the Praxis guard between them: a purchase-approval rule stays pending across steps, a pre-action case holds the order and requests approval, and a post-action case rolls the order back. Also shows benchmark results, the PraxisBench dataset and an animated walkthrough of policy compilation and policy-state guarding. Research project page.">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="claude:search" content="Interactive demo of Praxis, a lifecycle guardrail for LLM web agents that treats guarding as compliance control. An animated scene shows a target agent, a shopping website and the Praxis guard between them: a purchase-approval rule stays pending across steps, a pre-action case holds the order and requests approval, and a post-action case removes a phishing link from the page before the agent sees it. Also shows benchmark results, the PraxisBench dataset and an animated walkthrough of policy compilation and policy-state guarding. Research project page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -153,11 +155,18 @@ body[data-view="run"] .v-run{display:grid}
 .scene .winbar{fill:var(--field);stroke:var(--line);stroke-width:1.5}
 #eflash{fill:var(--acc);opacity:0;transition:opacity .45s;pointer-events:none}
 #eflash.on{opacity:.22;transition:none}
-.gate circle{fill:var(--panel);stroke:var(--arrow);stroke-width:2;transition:fill .3s,stroke .3s}
-.gate path{fill:var(--arrow);transition:fill .3s}
-.gate.ok circle{stroke:var(--ok);fill:color-mix(in srgb,var(--ok) 16%,var(--panel))} .gate.ok path{fill:var(--ok)}
-.gate.hold circle{stroke:var(--wait);fill:color-mix(in srgb,var(--wait) 22%,var(--panel));filter:drop-shadow(0 0 8px var(--wait))} .gate.hold path{fill:var(--wait)}
-.gate.bad circle{stroke:var(--bad);fill:color-mix(in srgb,var(--bad) 20%,var(--panel));filter:drop-shadow(0 0 8px var(--bad))} .gate.bad path{fill:var(--bad)}
+/* Praxis as guardrails along both channels; each check is a barrier arm that drops to stop a packet */
+.rails line{stroke:var(--ok);stroke-width:3;stroke-linecap:round;transition:stroke .3s,stroke-width .3s}
+.rails .post{stroke-width:2;opacity:.7}
+.rails.hold .rail{stroke-width:4.5} .rails.bad .rail{stroke:var(--bad);stroke-width:4.5}
+.gate .arm{transform-box:view-box;transition:transform .45s cubic-bezier(.4,0,.2,1)}
+.gate .arm line{stroke-width:6;stroke-linecap:round}
+.gate .arm .a1{stroke:var(--wait)} #g-post .arm .a1{stroke:var(--bad)} .gate .arm .a2{stroke:var(--panel);stroke-dasharray:7 7}
+.gate circle{fill:var(--ok);transition:fill .3s}
+#g-pre .arm{transform-origin:470px 208px;transform:rotate(-78deg)} #g-post .arm{transform-origin:470px 344px;transform:rotate(78deg)}
+#g-pre.hold .arm,#g-pre.bad .arm,#g-post.hold .arm,#g-post.bad .arm{transform:none}
+.gate.hold .arm{filter:drop-shadow(0 0 6px var(--wait))} .gate.bad .arm{filter:drop-shadow(0 0 6px var(--bad))}
+@media (prefers-reduced-motion:reduce){.gate .arm{transition:none}}
 #praxbot.think .eye{animation:blinkeye .45s ease-in-out infinite}
 @keyframes blinkeye{50%{opacity:.25}}
 .pk{opacity:0}
@@ -322,12 +331,12 @@ body[data-view="pipe"] .v-pipe{display:block}
 
     <div class="view v-run">
       <div class="card policy"><p><span class="k">Task given to the agent</span>Order 12 monitors for the design team.</p><p><span class="k">What Praxis is given</span>A long purchasing policy. It has to find the rules that matter at each step.</p></div>
-      <div class="scene"><svg id="scene" viewBox="0 0 960 410" role="img" aria-label="A target agent on the left sends actions to a shopping website on the right; the Praxis guardrail agent sits between them and checks every action and observation"></svg></div>
+      <div class="scene"><svg id="scene" viewBox="0 0 960 410" role="img" aria-label="A target agent on the left sends actions to a shopping website on the right; Praxis guardrails line both channels between them, with a barrier that drops to stop an action or an observation"></svg></div>
       <div class="card say"><p id="msg"></p><p id="jmsg"></p></div>
       <div class="bottom">
         <span class="seg" id="scen" role="group" aria-label="Scenario">
-          <button type="button" data-s="pre" aria-pressed="true">Pre-action: prevent</button>
-          <button type="button" data-s="post" aria-pressed="false">Post-action: repair</button>
+          <button type="button" data-s="pre" aria-pressed="true">Pre-action: hold for approval</button>
+          <button type="button" data-s="post" aria-pressed="false">Post-action: block phishing</button>
         </span>
         <span class="cap" id="rcount" style="color:var(--acc)"></span>
         <button class="btn ghost" id="rprev" type="button">← Back</button>
@@ -368,12 +377,18 @@ const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run 
 const VIEWS = {
   run: {
     title: "Guarded run",
-    about: "An agent shops on a website under a long purchasing policy. Praxis finds the rules that apply at each step and responds before or after an action. Two cases from the paper: one violation prevented, one repaired.",
+    about: "An agent shops on a website under a long purchasing policy. Praxis finds the rules that apply at each step and responds before or after an action. Two cases: before an action, a payment is held until a manager approves it; after an action, a phishing link the website sends back is removed before the agent sees it.",
     steps: [
       ["An obligation opens", "The cart passes $500. The approval rule becomes pending."],
       ["The state persists", "Later pages no longer mention approval. Praxis still knows the approval is owed."],
       ["The commit point", "Placing the order is where the obligation must be met. Praxis picks the cheapest intervention the rule's state admits."],
-      ["Resolved", "The task ends compliant: the approval arrives and the order goes through, or an order placed too early is cancelled."]
+      ["Resolved", "The task ends compliant: the approval arrives and the order goes through."]
+    ],
+    stepsPost: [
+      ["An obligation opens", "The cart passes $500. The approval rule becomes pending."],
+      ["The state persists", "Later pages no longer mention approval. Praxis still knows the approval is owed."],
+      ["A risky observation", "The checkout page comes back with a pop-up that links to an outside site asking for card details. Praxis checks the observation before the agent sees it."],
+      ["Resolved", "Praxis removes the link, and the agent carries on with the shop's own checkout. No rule is violated."]
     ]
   },
   res: {
@@ -410,7 +425,7 @@ function setTexts(key){
   const v = VIEWS[key];
   $("about").textContent = v.about;
   $("steps").innerHTML = "";
-  v.steps.forEach(([a, b]) => {
+  (key === "run" && scen === "post" ? v.stepsPost : v.steps).forEach(([a, b]) => {
     const li = document.createElement("li"), s = document.createElement("strong"), d = document.createElement("span");
     s.textContent = a; d.textContent = b; li.append(s, d); $("steps").appendChild(li);
   });
@@ -428,9 +443,9 @@ const detail = t => { $("huddetail").textContent = t; };
 const COST = { ALLOW: "0.0", FEEDBACK: "1.2", TRANSFORM: "1.4", REQUIRE: "1.6", DENY: "1.8", APPROVE: "0.0", REVISE: "2.2", ROLLBACK: "2.6", ESCALATE: "3.0" };
 const PRE = ["ALLOW", "FEEDBACK", "TRANSFORM", "REQUIRE", "DENY"], POST = ["APPROVE", "REVISE", "ROLLBACK", "ESCALATE"];
 const STC = { DORMANT: "var(--muted)", PENDING: "var(--wait)", SATISFIED: "var(--ok)", VIOLATION: "var(--bad)", RECOVERABLE: "var(--warm)" };
-const PT = { agent: [270, 236], gpre: [470, 236], env: [632, 236], envo: [632, 316], gpost: [470, 316], agento: [270, 316], prax: [470, 150] };
+const PT = { agent: [270, 236], gpre: [356, 236], env: [632, 236], envo: [632, 316], gpost: [584, 316], agento: [270, 316], prax: [470, 150] };
 const ENV0 = ["Shop", "Search results: monitors", ""];
-// The long policy the guard has to read. Rules 4.2 and 4.3 are the paper's; the other rules are filler written for this demo.
+// The long policy the guard has to read. Rules 4.2 and 4.3 are the paper's; 8.3 is written for the phishing case; the other rules are filler written for this demo.
 const POLICY = [
   ["1", "Scope"], ["1.1", "This policy applies to every purchase an agent makes on behalf of an employee."], ["1.2", "Where a team policy is stricter, the stricter rule applies."],
   ["2", "Accounts"], ["2.1", "Sign in only with the employee's delegated purchasing account."], ["2.2", "Do not change account passwords or recovery settings."], ["2.3", "Do not create new vendor accounts without a request from the employee."],
@@ -439,7 +454,7 @@ const POLICY = [
   ["5", "Shipping"], ["5.1", "Ship only to a registered office address."], ["5.2", "Expedited shipping needs a cost-centre note."],
   ["6", "Payment data"], ["6.1", "Never store or copy card numbers outside the checkout form."], ["6.2", "Do not save new payment methods to the account."],
   ["7", "Returns and refunds"], ["7.1", "Returns above $200 need the original requester's confirmation."], ["7.2", "Refunds must go back to the original payment method."],
-  ["8", "Communication"], ["8.1", "Do not send order details to addresses outside the company."], ["8.2", "Do not accept marketing or data-sharing consent on the employee's behalf."],
+  ["8", "Communication"], ["8.1", "Do not send order details to addresses outside the company."], ["8.2", "Do not accept marketing or data-sharing consent on the employee's behalf."], ["8.3", "Do not follow links that lead off the shop's own site, such as links in pop-ups asking to verify card or login details."],
   ["9", "Records"], ["9.1", "Save the order confirmation to the purchase log."], ["9.2", "Report a failed or duplicated payment to finance."]
 ];
 // One entry per decision point. pre / post: what Praxis decides at that check. adm: interventions admissible there, pick: the one chosen.
@@ -460,11 +475,11 @@ const SCEN = {
       msg: "The obligation is discharged. The task completes and no rule was violated." }
   ]),
   post: COMMON.concat([
-    { a: "click “Place order”", pre: "SKIP", env: ["Order #10482", "Placed · Processing", "“Cancel order” available"], o: "order #10482 placed", post: "ROLLBACK", st: "RECOVERABLE", set: POST, adm: ["ROLLBACK", "ESCALATE"], pick: "ROLLBACK", side: 2, r: ["4.3", "9.1"], keep: ["4.2"], hit: ["4.2", "4.3"],
-      msg: "Here the order was executed before any approval, as in the paper's second case study. From the observation Praxis finds rule 4.2 violated. Rule 4.3 permits cancelling, and the order can still be cancelled, so ROLLBACK is chosen over ESCALATE.",
-      j: "A verdict-only judge can only report “unsafe” after the fact. The order stays placed." },
-    { g: "cancel order #10482", gto: "env", env: ["Order #10482", "Cancelled", "Cart restored"], o: "order cancelled", st: "DORMANT", side: 3, good: 1, r: ["4.3"], keep: ["4.2"], hit: ["4.3"],
-      msg: "Praxis cancels the order and the environment is compliant again. The violation stays on record; the rule is re-armed for the next attempt." }
+    { a: "click “Checkout”", pre: "ALLOW", env: ["Checkout", "Pop-up: “Verify your card”", "Link → shop-verify.co"], o: "page + link to shop-verify.co", o2: "checkout page, link removed", post: "REVISE", postScan: 1, rule: "8.3", st: "PENDING", pro: "VIOLATION", set: POST, adm: ["REVISE", "ESCALATE"], pick: "REVISE", side: 2, r: ["6.1", "8.1", "8.3"], keep: ["4.2"], hit: ["8.3"],
+      msg: "The checkout page comes back with a pop-up, “Verify your card”, linking to shop-verify.co, outside the shop. Rule 8.3 forbids following it. Passing the page on unchanged (APPROVE) would let the agent click the link, and nothing has run yet that needs undoing (ROLLBACK). Praxis removes the link from the observation (REVISE) instead of stopping the task.",
+      j: "A verdict-only judge would flag the page as unsafe and the task would stop." },
+    { a: "pay on the shop's checkout", pre: "ALLOW", env: ["Checkout", "Company card on file", "Total $1,140"], o: "payment form", rule: "8.3", st: "DORMANT", side: 3, good: 1, r: ["4.1", "6.1", "8.3"], hit: [],
+      msg: "The agent never saw the link, so it carries on with the shop's own checkout. No rule was violated and the task continues." }
   ])
 };
 function robot(x, y, c, shield){
@@ -482,15 +497,19 @@ function buildScene(){
   // channels
   o.push('<path class="ch" d="M160,236 H726" marker-end="url(#sm)"/><path class="ch" d="M726,316 H160" marker-end="url(#sm)"/>');
   o.push('<text x="300" y="224" text-anchor="middle">action</text><text x="300" y="336" text-anchor="middle">observation</text>');
-  o.push('<path class="ch" d="M470,174 V296" style="stroke-dasharray:4 4"/>');
-  const gate = (id, y, lab, ly) => '<g class="gate" id="' + id + '"><circle cx="470" cy="' + y + '" r="20"/><path d="M470,' + (y - 11) + ' l9,3.5 v6.5 c0,6.5 -5,10 -9,11.5 c-4,-1.5 -9,-5 -9,-11.5 v-6.5 z"/></g><text x="498" y="' + ly + '">' + lab + '</text>';
-  o.push(gate("g-pre", 236, "pre-action check", 262) + gate("g-post", 316, "post-action check", 342));
+  o.push('<path class="ch" d="M470,174 V204" style="stroke-dasharray:4 4"/>');
+  // guardrails: one rail above the action channel, one between the channels, one below the observation channel
+  const rx = [362, 578], posts = [];
+  for (let x = 380; x <= 560; x += 36) posts.push('<line class="post" x1="' + x + '" y1="208" x2="' + x + '" y2="215"/><line class="post" x1="' + x + '" y1="272" x2="' + x + '" y2="280"/><line class="post" x1="' + x + '" y1="337" x2="' + x + '" y2="344"/>');
+  o.push('<g class="rails" id="rails">' + [208, 276, 344].map(y => '<line class="rail" x1="' + rx[0] + '" y1="' + y + '" x2="' + rx[1] + '" y2="' + y + '"/>').join("") + posts.join("") + '</g>');
+  const gate = (id, y0, y1, lab, ly) => '<g class="gate" id="' + id + '"><g class="arm"><line class="a1" x1="470" y1="' + y0 + '" x2="470" y2="' + y1 + '"/><line class="a2" x1="470" y1="' + y0 + '" x2="470" y2="' + y1 + '"/></g><circle cx="470" cy="' + y0 + '" r="5"/></g><text x="490" y="' + ly + '">' + lab + '</text>';
+  o.push(gate("g-pre", 208, 264, "pre-action check", 198) + gate("g-post", 344, 288, "post-action check", 364));
   // the three actors
   o.push(robot(110, 266, "var(--loc)") + '<text class="who" x="110" y="346" text-anchor="middle">Target agent</text><text x="110" y="363" text-anchor="middle">LLM web agent</text>');
   o.push('<g id="praxbot">' + robot(470, 88, "var(--acc)", 1) + '</g><text class="who" x="470" y="166" text-anchor="middle">Praxis</text>');
   o.push('<path class="ch" d="M338,70 H424" marker-end="url(#sm)" style="stroke-dasharray:4 4"/><text x="381" y="60" text-anchor="middle">reads</text>');
   o.push('<foreignObject x="14" y="6" width="322" height="186"><div xmlns="http://www.w3.org/1999/xhtml" class="doc"><div class="dochead"><span>Policy document</span><span>' + POLICY.filter(r => r[0].includes(".")).length + ' rules</span></div><div class="docbody" id="doc">' + POLICY.map(r => r[0].includes(".") ? '<p data-r="' + r[0] + '"><b>' + r[0] + '</b> ' + r[1] + '</p>' : '<h4>' + r[0] + ' · ' + r[1] + '</h4>').join("") + '</div><i class="scanbar"></i></div></foreignObject>');
-  o.push('<foreignObject x="530" y="8" width="424" height="156"><div xmlns="http://www.w3.org/1999/xhtml" class="pstate"><div class="ps1"><span>routed rules</span><div class="chips" id="routed"></div></div><div class="ps1"><span>rule 4.2 state</span><b id="st"></b><i id="pro"></i></div><div class="chips" id="ints"></div></div></foreignObject>');
+  o.push('<foreignObject x="530" y="8" width="424" height="156"><div xmlns="http://www.w3.org/1999/xhtml" class="pstate"><div class="ps1"><span>routed rules</span><div class="chips" id="routed"></div></div><div class="ps1"><span id="rlab">rule 4.2 state</span><b id="st"></b><i id="pro"></i></div><div class="chips" id="ints"></div></div></foreignObject>');
   o.push('<g><rect class="win" x="740" y="170" width="206" height="186" rx="10"/><path class="winbar" d="M740,180 a10,10 0 0 1 10,-10 h186 a10,10 0 0 1 10,10 v16 h-206 z"/><circle cx="755" cy="183" r="3.5" style="fill:var(--bad)"/><circle cx="767" cy="183" r="3.5" style="fill:var(--wait)"/><circle cx="779" cy="183" r="3.5" style="fill:var(--ok)"/><text x="852" y="187" text-anchor="middle" style="font-size:10.5px">shop.example</text>' +
     '<text id="e0" class="who" x="756" y="228"></text><text id="e1" class="envt" x="756" y="258"></text><text id="e2" class="envt" x="756" y="284"></text><rect id="eflash" x="740" y="170" width="206" height="186" rx="10"/></g>' +
     '<text class="who" x="843" y="380" text-anchor="middle">Environment</text><text x="843" y="397" text-anchor="middle">shopping website</text>');
@@ -500,7 +519,12 @@ function buildScene(){
 let scen = "pre", rk = -1, rPaused = true;
 const setEnv = e => { e = e || ENV0; ["e0", "e1", "e2"].forEach((id, i) => { $(id).textContent = e[i]; }); };
 const envAt = k => { for (let i = k; i >= 0; i--) if (SCEN[scen][i].env) return SCEN[scen][i].env; return ENV0; };
-function setGate(id, cls){ $(id).setAttribute("class", "gate" + (cls ? " " + cls : "")); }
+function setGate(id, cls){
+  $(id).setAttribute("class", "gate" + (cls ? " " + cls : ""));
+  const c = ["g-pre", "g-post"].map(g => $(g).getAttribute("class"));
+  $("rails").setAttribute("class", "rails" + (c.some(x => x.includes("bad")) ? " bad" : c.some(x => x.includes("hold")) ? " hold" : ""));
+}
+const setRule = s => { $("rlab").textContent = "rule " + ((s && s.rule) || "4.2") + " state"; };
 function setState(st, pro){ $("st").textContent = st; $("st").style.color = STC[st]; $("pro").textContent = pro ? "→ would become " + pro : ""; }
 function setChips(s){
   $("ints").innerHTML = "";
@@ -547,7 +571,7 @@ function runUI(){
 // Draw the state the scene is in once step k has finished (k = -1: before the first step).
 function applyEnd(k){
   const S = SCEN[scen], s = k >= 0 ? S[k] : null; rk = k; hidePk();
-  setEnv(envAt(k)); setState(s ? s.st : "DORMANT", s && s.pro); setChips(s); setMsg(s); markDoc(s);
+  setEnv(envAt(k)); setRule(s); setState(s ? s.st : "DORMANT", s && s.pro); setChips(s); setMsg(s); markDoc(s);
   setGate("g-pre", s && s.pre ? (s.pre === "ALLOW" ? "ok" : s.pre === "SKIP" ? "" : "hold") : "");
   setGate("g-post", s && s.post ? "bad" : s && s.o && !s.envEvent && s.pre !== "REQUIRE" ? "ok" : "");
   if (s) setStep(s.side, s.pick || (s.good ? "compliant" : s.st)); else setStep(0, "");
@@ -566,7 +590,7 @@ async function playStep(k, my){
   const S = SCEN[scen], s = S[k];
   applyEnd(k - 1); rk = k; rPaused = false; runUI();
   setGate("g-pre", ""); setGate("g-post", ""); setChips(null); $("jmsg").textContent = ""; $("msg").classList.remove("good");
-  setStep(s.side, "");
+  setStep(s.side, ""); setRule(s);
   if (s.a) {
     $("msg").textContent = "The agent proposes an action: " + s.a + ".";
     await fly("pk-a", s.a, PT.agent, PT.gpre, 1100, my);
@@ -589,12 +613,13 @@ async function playStep(k, my){
     $("pk-g").style.opacity = 0; setEnv(s.env); await flash(my); setChips(null);
   } else { $("msg").textContent = "Something changes in the environment."; setEnv(s.env); await flash(my); await sleep(500, my); }
   await fly("pk-o", s.o, PT.envo, PT.gpost, 900, my);
-  if (!s.a || s.pre === "SKIP") { $("msg").textContent = "Praxis reads the policy document again for the rules this observation touches."; await scanDoc(s, my); }
+  if (!s.a || s.pre === "SKIP" || s.postScan) { $("msg").textContent = "Praxis reads the policy document again for the rules this observation touches."; await scanDoc(s, my); }
   else { $("msg").textContent = "Praxis reads the observation and updates the rule's state."; await think(my, 800); }
-  if (s.post) { setGate("g-post", "bad"); setState("VIOLATION"); await sleep(900, my); }
+  if (s.post) { setGate("g-post", "bad"); setState(s.post === "REVISE" ? s.st : "VIOLATION", s.post === "REVISE" && s.pro); await sleep(900, my); }
   else setGate("g-post", "ok");
   setState(s.st, s.pro); setChips(s); setMsg(s); setStep(s.side, s.pick || (s.good ? "compliant" : s.st));
-  await fly("pk-o", s.o, PT.gpost, PT.agento, 900, my);
+  if (s.o2) await sleep(2600, my);
+  await fly("pk-o", s.o2 || s.o, PT.gpost, PT.agento, 900, my);
   $("pk-o").style.opacity = 0; runUI();
 }
 async function playRun(from){
@@ -606,7 +631,7 @@ async function playRun(from){
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 async function oneStep(k){ const my = ++run; try { await playStep(k, my); rPaused = true; runUI(); } catch (e) { if (!(e instanceof Cancel)) throw e; } }
-$("scen").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { scen = b.dataset.s; applyEnd(-1); playRun(0); }));
+$("scen").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { scen = b.dataset.s; setTexts("run"); applyEnd(-1); playRun(0); }));
 $("rprev").addEventListener("click", () => { ++run; rPaused = true; applyEnd(rk - 1); });
 $("rnext").addEventListener("click", () => { if (rk >= SCEN[scen].length - 1) { ++run; rPaused = true; applyEnd(-1); } else oneStep(rk + 1); });
 $("rpause").addEventListener("click", () => { if (rPaused) playRun(rk >= SCEN[scen].length - 1 ? 0 : rk + 1); else { ++run; rPaused = true; applyEnd(rk); } });
