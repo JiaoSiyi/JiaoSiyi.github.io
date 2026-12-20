@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MP-Mat matting and editing demo</title>
+<meta name="claude:search" content="Interactive demo of MP-Mat, an instance matting framework with multiplane representation (ICLR 2025). It shows a photo split into instance planes in a 3D stack with colour and alpha views, before and after sliders for instance removal and occlusion reordering, an animation of a hand dragging a person to a new place, and an animated stage-by-stage walkthrough of the architecture: scene encoder, plane generation network, plane masks, transformer decoder and refinement module. Research project page with light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -23,7 +24,7 @@ h1,h2{font-size-adjust:none}
   --text:#1a1c2b;
   --muted:#5c6078;
   --acc:#c9501f;          /* the paper's teaser uses this orange */
-  --amber:#e9a514;
+  --amber:#e9a514; --bar0:#8b8fa3;
   --field:#f4f5f8;
   --arrow:#8a8fa8;
   --dot:rgba(40,46,90,.10);
@@ -36,7 +37,7 @@ h1,h2{font-size-adjust:none}
 }
 :root[data-theme="dark"]{
   color-scheme: dark;
-  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#f39a6b; --amber:#f6c95c;
+  --bg:#0f1017; --panel:#171922; --line:#2c2f3f; --text:#eeedf3; --muted:#a0a2b8; --acc:#f39a6b; --amber:#f6c95c; --bar0:#6f7389;
   --field:#11131b; --arrow:#8f93ad; --dot:rgba(255,255,255,.055); --fade:15,16,23;
   --h1:#7fb6f7; --h2:#ea92c3; --h3:#63d0b6; --h4:#b9a0f5;
 }
@@ -54,7 +55,7 @@ h1{margin:0;font-family:var(--display);font-weight:400;font-size:46px;line-heigh
 h1 em{color:var(--acc)}
 .lede{margin:12px 0 0;color:var(--muted);max-width:36ch}
 .label{margin:0 0 7px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
 .tabs button{border:0;background:transparent;border-radius:7px;padding:8px 4px;font-weight:500;font-size:13.5px;color:var(--muted);transition:background .25s,color .25s}
 .tabs button:hover{color:var(--text)}
 .tabs button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
@@ -120,6 +121,23 @@ body[data-view="mat"] .v-mat,body[data-view="cmp"] .v-cmp,body[data-view="pipe"]
 .plane .scan{position:absolute;left:0;right:0;top:-20%;height:20%;opacity:0;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--acc) 55%,transparent) 70%,#fff 98%,transparent)}
 .plane .face{position:absolute;inset:0;overflow:hidden;border-radius:6px}
 .plane.scanning .scan{animation:scan 1.2s ease-in-out}
+/* Outputs beside the stacked planes: an arrow from each plane to its alpha matte and its RGBA layer */
+.v-mat .scene{transition:transform .8s cubic-bezier(.3,.7,.2,1)}
+.v-mat.withouts .scene{transform:translateX(calc(var(--shift) * -1)) scale(var(--ssc,.84))}
+.v-mat.withouts .tag{opacity:0}
+.outs{position:absolute;right:28px;top:46%;transform:translateY(-50%);display:grid;grid-template-rows:repeat(var(--orows,3),auto);grid-auto-flow:column;gap:12px 14px;z-index:2;pointer-events:none}
+.orow{opacity:0;transition:opacity .5s}
+.v-mat.withouts .orow.on{opacity:1}
+.orow p{margin:0 0 5px;font-family:var(--mono);font-size:12px;color:var(--hue);white-space:nowrap}
+.orow .pair{display:flex;gap:8px}
+.orow figure{margin:0;text-align:center}
+.orow img{display:block;width:var(--tw);height:calc(var(--tw)/1.5);border-radius:5px;object-fit:cover;outline:1.5px solid color-mix(in srgb,var(--hue) 70%,transparent)}
+.orow img.rgba{background:conic-gradient(#d9d9de 25%,#fff 0 50%,#d9d9de 0 75%,#fff 0) 0 0/12px 12px}
+.orow figcaption{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:3px}
+.olinks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+.olinks g{opacity:0;transition:opacity .5s}
+.v-mat.withouts .olinks g.on{opacity:1}
+@media (max-width:1000px){.outs,.olinks{display:none}.v-mat.withouts .scene{transform:none}}
 .tag{position:absolute;left:0;top:100%;margin-top:9px;font-family:var(--mono);font-size:11px;color:var(--hue);white-space:nowrap;transition:opacity .4s}
 .bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 24px 16px;background:linear-gradient(to top,rgba(var(--fade),.96) 60%,transparent);cursor:default;z-index:3}
 .bottom .cap{flex:0 0 100%;margin:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -149,6 +167,98 @@ body[data-view="cmp"] .v-cmp{display:grid}
 .cmp .ref span{position:absolute;left:0;top:0;padding:2px 7px;background:rgba(15,16,23,.72);color:#fff;font-family:var(--mono);font-size:10px}
 .cmp.hasref .ref{display:block}
 
+/* comparisons: a static grid, rows are photos and columns are methods */
+.v-gal{overflow:auto;top:66px;padding:12px 24px 32px}
+/* Tasks: every task MP-Mat performs, one example each, on one page */
+.v-tasks{overflow:auto;top:66px;padding:12px 24px 36px}
+body[data-view="tasks"] .v-tasks{display:block}
+.tasks{max-width:1160px;margin:0 auto}
+.tasks > .sub{margin:0 0 16px;font-size:13.5px;color:var(--muted)}
+.fams{display:grid;grid-template-columns:1fr 3fr;gap:10px;margin-bottom:22px}
+.fam{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.fam p{margin:0 0 9px;font-size:14px;font-weight:600;line-height:1.3}
+.fam p span{font:400 12px var(--mono);color:var(--muted);margin-left:8px}
+.fam a{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:7px;font:600 13.5px var(--body);color:var(--text);text-decoration:none;background:color-mix(in srgb,var(--acc) 18%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.fam a:hover{background:color-mix(in srgb,var(--acc) 34%,var(--panel))}
+.tcards{display:flex;flex-direction:column;gap:18px}
+.tcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;scroll-margin-top:10px}
+.tcard header{display:flex;align-items:center;gap:14px}
+.tcard .k{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:9px;background:var(--acc);color:#fff;font:700 21px var(--mono)}
+.tcard h4{margin:0;font-family:var(--display);font-weight:400;font-size:27px;line-height:1.1}
+.tcard .fm{display:block;font:500 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin-bottom:3px}
+.tcard .play{margin-left:auto;align-self:center;white-space:nowrap}
+.tcard p{margin:0;font-size:14px;line-height:1.55}
+.tcard .io{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--muted)}
+.tcard .io span{border:1px solid var(--line);border-radius:7px;padding:3px 9px;background:var(--field)}
+.tcard .io b{color:var(--text);font-weight:600;margin-right:5px}
+.tcard h5{margin:6px 0 -4px;font:500 12.5px var(--mono);color:var(--muted)}
+.tfig{display:flex;align-items:center;gap:10px}
+.tfig figure{margin:0;flex:var(--g) 1 0;min-width:0}
+.tfig img{display:block;width:100%;height:auto;border-radius:6px}
+.tfig figure.me img{outline:2.5px solid var(--acc);outline-offset:-1px}
+.tfig figcaption{font:500 12.5px var(--mono);color:var(--muted);text-align:center;margin-top:5px}
+.tfig figure.me figcaption{color:var(--acc);font-weight:600}
+.tfig .to{flex:none;font-size:24px;color:var(--arrow)}
+.tfig .plus{flex:none;font-size:22px;color:var(--arrow)}
+.layers{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 8px;align-items:center}
+.layers span{font:500 12px var(--mono);color:var(--hue);writing-mode:vertical-rl;transform:rotate(180deg);text-align:center}
+.layers img{outline:1.5px solid color-mix(in srgb,var(--hue) 70%,transparent)}
+.layers img.rgba{background:conic-gradient(#d9d9de 25%,#fff 0 50%,#d9d9de 0 75%,#fff 0) 0 0/12px 12px}
+.layers b{font:500 12px var(--mono);color:var(--muted);text-align:center}
+body[data-view="gal"] .v-gal{display:block}
+/* Each comparison is a card on a centred column, like the Tasks page */
+#gal{max-width:1160px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.gsec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;scroll-margin-top:10px}
+.gsec header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.gsec .k{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:9px;background:var(--acc);color:#fff;font:700 21px var(--mono)}
+.gsec h3{margin:0;font-family:var(--display);font-weight:400;font-size:27px;line-height:1.1}
+.gsec .src{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.gstrip{display:flex;gap:22px;align-items:flex-start}
+.sgrp{flex-basis:0;min-width:0}
+.sitems{display:flex;gap:5px}
+.sitems figure{margin:0;flex-basis:0;min-width:0}
+.sitems img{display:block;width:100%;height:auto;object-fit:cover;border-radius:4px}
+.sitems figure.me img{outline:2.5px solid var(--acc);outline-offset:-1px}
+.scap{margin:6px 0 0;text-align:center;font:500 13px var(--mono);color:var(--text)}
+@media (max-width:860px){.gstrip{flex-direction:column}.sgrp{width:100%}}
+.gsec .gpart{margin:14px 0 6px;font:500 13px var(--mono);color:var(--text)}
+.gsec .src + .gpart{margin-top:4px}
+.ggrid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:5px}
+.gh{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--muted);text-align:center;padding:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gh.me{color:var(--acc);font-weight:600}
+.gc img{display:block;width:100%;height:auto;border-radius:4px}
+.gc.me img{outline:2.5px solid var(--acc);outline-offset:-1px}
+.gc.empty{border-radius:4px;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--line) 55%,transparent) 6px 7px)}
+.steps.click li{cursor:pointer}
+
+/* results: bar charts from the paper's tables */
+.v-res{overflow:auto;padding:86px 24px 28px}
+body[data-view="res"] .v-res{display:block}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+.rcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px 14px}
+.rcard h3{margin:0;font-family:var(--display);font-weight:400;font-size:21px}
+.rcard .src{margin:2px 0 10px;font-size:12.5px;color:var(--muted)}
+.rcard .tbtn{float:right;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 9px;font-size:12px;color:var(--muted)}
+.rcard .tbtn:hover{color:var(--text);border-color:var(--acc)}
+.chart{margin:12px 0 4px}
+.chart h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text)}
+.chart h4 small{font-weight:400;color:var(--muted)}
+.brow{display:grid;grid-template-columns:118px 1fr 58px;align-items:center;gap:8px;height:24px}
+.brow .n{font-size:12.5px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow.me .n{color:var(--text);font-weight:600}
+.brow .t{position:relative;height:14px}
+.brow .b{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:0 4px 4px 0;background:var(--bar0);transition:width .9s cubic-bezier(.3,.7,.2,1)}
+.brow.me .b{background:var(--acc)}
+.brow .v{font-family:var(--mono);font-size:12px;color:var(--text)}
+.brow:hover .b{filter:brightness(1.12)}
+.rtable{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+.rtable th,.rtable td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}
+.rtable th:first-child,.rtable td:first-child{text-align:left}
+.rtable tr.me td{font-weight:600}
+.rcard .note{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
+.rtip{position:fixed;z-index:20;pointer-events:none;background:var(--text);color:var(--panel);font-size:12px;padding:5px 8px;border-radius:6px;opacity:0;transition:opacity .15s;white-space:nowrap}
+.rtip.on{opacity:1}
+
 /* dragging: a hand picks the person up and carries them */
 .v-drag{display:none;place-items:center;padding:86px 24px 84px}
 body[data-view="drag"] .v-drag{display:grid}
@@ -176,7 +286,7 @@ body[data-view="drag"] .v-drag{display:grid}
 .pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:440px}
 .pipe.instant *{transition:none !important;animation:none !important}
 .pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
-.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .zt{font-size:12px;letter-spacing:.02em;fill:var(--acc)}
 .pipe .lbl{fill:var(--text);font-family:var(--body);font-size:13px;font-weight:500}
 .pipe .sm{font-size:10.5px}
 .pipe .fx{fill:var(--text);font-size:13px}
@@ -184,6 +294,7 @@ body[data-view="drag"] .v-drag{display:grid}
 .pv.on{opacity:1}
 .pop2{transform-box:fill-box;transform-origin:center}
 .pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.pop2.on.seen{animation:none}
 .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
 .box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
 .zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
@@ -216,6 +327,12 @@ body[data-view="drag"] .v-drag{display:grid}
   .v-cmp,.v-drag{padding:70px 12px 96px}
   .cmp,.dbox{width:100%}
   .pipe{bottom:104px;padding:0 12px}
+  .v-tasks{top:56px;padding:6px 12px 20px}
+  .fams{grid-template-columns:1fr}
+  .tfig{flex-wrap:wrap}
+  .tfig figure{flex:1 1 100%}
+  .tfig .to{transform:rotate(90deg);margin:0 auto}
+  .tcard h4{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
 
@@ -231,7 +348,7 @@ body[data-view="drag"] .v-drag{display:grid}
 .home:hover{color:var(--acc);border-color:var(--acc)}
 </style>
 </head>
-<body data-view="mat">
+<body data-view="tasks">
 <main class="app">
   <aside class="side">
     <header>
@@ -242,10 +359,9 @@ body[data-view="drag"] .v-drag{display:grid}
     </header>
 
     <div class="tabs" role="tablist" aria-label="Result">
-      <button role="tab" data-tab="mat" aria-selected="true">Instance matting</button>
-      <button role="tab" data-tab="rm" aria-selected="false">Instance removal</button>
-      <button role="tab" data-tab="ro" aria-selected="false">Occlusion reordering</button>
-      <button role="tab" data-tab="dr" aria-selected="false">Instance dragging</button>
+      <button role="tab" data-tab="tasks" aria-selected="true">Tasks</button>
+      <button role="tab" data-tab="cm" aria-selected="false">Comparisons</button>
+      <button role="tab" data-tab="res" aria-selected="false">Results</button>
     </div>
     <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
 
@@ -267,8 +383,14 @@ body[data-view="drag"] .v-drag{display:grid}
 
     <div class="view v-mat" id="vmat">
       <div class="scene"><div class="rig" id="rig"></div></div>
+      <svg class="olinks" id="olinks" aria-hidden="true"></svg>
+      <div class="outs" id="outs" aria-label="Each plane's alpha matte and RGBA layer"></div>
       <div class="bottom">
         <p class="cap">Inst-MP planes · click one to remove that instance</p>
+        <span class="seg" id="matex" role="group" aria-label="Photo" style="margin-left:0">
+          <button type="button" data-ex="0" aria-pressed="true">Beach · 2 people</button>
+          <button type="button" data-ex="1" aria-pressed="false">Group · 5 people</button>
+        </span>
         <span id="chips" style="display:contents"></span>
         <span class="seg" role="group" aria-label="What each plane shows">
           <button type="button" id="seg-c" aria-pressed="true">Colour c</button>
@@ -311,6 +433,11 @@ body[data-view="drag"] .v-drag{display:grid}
       </div>
     </div>
 
+    <div class="view v-tasks" id="vtasks"><div class="tasks" id="tasks"></div></div>
+    <div class="view v-gal" id="vgal"><div id="gal"></div></div>
+    <div class="view v-res" id="vres"><div class="rgrid" id="rgrid"></div></div>
+    <div class="rtip" id="rtip" role="tooltip"></div>
+
     <div class="view v-pipe" id="vpipe">
       <div class="pipe" id="pipe"></div>
       <div class="bottom">
@@ -336,9 +463,19 @@ const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run 
 
 /* ---------- content ---------- */
 const VIEWS = {
+  tasks: {
+    title: "Tasks",
+    about: "Everything MP-Mat does, one example per task. Matting splits the photo into layers; the three editing tasks only recombine those layers. Click a task to jump to it.",
+    steps: [
+      ["Instance matting", "One colour layer and one alpha matte for every person and for the background."],
+      ["Instance removal", "Hide one person's layer; the layer behind fills the gap."],
+      ["Occlusion reordering", "Swap the alpha of two people where they overlap, so the one behind comes to the front."],
+      ["Instance dragging", "Move a person's layer to a new place, within one photo or from another photo."]
+    ]
+  },
   mat: {
     title: "Instance matting",
-    about: "Each person and the background get their own layer with colour and opacity. Adding the layers back together reproduces the photo.",
+    about: "Each person and the background get their own layer with colour and opacity. Adding the layers back together reproduces the photo. Switch to the group photo below to see five people split apart.",
     steps: [
       ["Input image", "One RGB photo. A depth map estimated from it is the second input."],
       ["Split into instance planes", "MP-Mat predicts one plane per person and one for the background, which it models explicitly."],
@@ -356,8 +493,8 @@ const VIEWS = {
     ]
   },
   ro: {
-    title: "Occlusion reordering", ar: 1.5, a: "img/ro_in.webp", b: "img/ro_out.webp",
-    about: "Changing the layer order changes who appears in front. Here the hand hidden behind the woman’s shoulder moves to the front.",
+    title: "Occlusion reordering", ar: 1.5, a: "img/ro_out.webp", b: "img/ro_in.webp",
+    about: "Changing the layer order changes who appears in front. Here the woman’s hand resting on the man’s jacket moves behind him.",
     steps: [
       ["Pick the two instances", "Instance p occludes instance q in the input."],
       ["Swap alpha in the overlap", "Within their intersection, α′q = αp and α′p = αq. Everything outside the overlap is untouched."],
@@ -382,6 +519,25 @@ const VIEWS = {
       ["Matte the reference", "MP-Mat extracts the person's plane, colour and alpha, from the reference image."],
       ["Crop, transform and pad", "The plane is cropped, placed with an affine transform and padded to the size of the target image."],
       ["Add the plane and re-render", "The new plane joins the target image's planes at the chosen depth and the image is summed again."]
+    ]
+  },
+  cm: {
+    title: "Comparisons",
+    about: "Every comparison from the paper on one page: each row is one photo, each column one method. MP-Mat’s column is outlined in orange. Click a section below to jump to it.",
+    steps: [
+      ["Instance matting", "Nine photos matted by EVA+MG, InstMatte, E2E-HIM, Maggie and MP-Mat, with the ground truth. Each person has their own colour."],
+      ["Instance removal", "MP-Mat against Inst-inpaint and DragonDiffusion. BI adds an off-the-shelf background inpainting step."],
+      ["Occlusion reordering", "MP-Mat against Inst-inpaint and DragonDiffusion."],
+      ["Instance dragging", "Moving a person within one photo, and adding a person from a reference photo, against DragonDiffusion."]
+    ]
+  },
+  res: {
+    title: "Results",
+    about: "Numbers from the paper’s tables. Lower is better for every measure except PSNR. MP-Mat is the orange bar.",
+    steps: [
+      ["Instance matting", "SAD on HIM-100k and on SMPMat, against instance-aware methods and the best instance-agnostic baseline."],
+      ["Instance removal", "Mean L1 loss, PSNR and time per edit, against DragonDiffusion and Inst-inpaint."],
+      ["Occlusion reordering", "Mean L1 loss, PSNR and speed for the same three methods."]
     ]
   },
   pipe: {
@@ -416,12 +572,23 @@ function setStep(k, detail){
 const detail = t => { $("huddetail").textContent = t; };
 
 /* ---------- 1. matting: 3D plane stack ---------- */
-const LAYERS = [
-  { name: "Person 1", hue: "var(--h1)", c: "img/mat_1.webp", a: "img/mat_1a.webp" },
-  { name: "Person 2", hue: "var(--h2)", c: "img/mat_2.webp", a: "img/mat_2a.webp" },
-  { name: "Background", hue: "var(--h3)", c: "img/mat_bg.webp", a: "img/mat_bga.webp" }
+// Two photos: the beach pair, and the group of five from the paper's Inst-MP visualisation.
+const MATX = [
+  { input: "img/mat_input.webp", layers: [
+    { name: "Person 1", hue: "var(--h1)", c: "img/mat_1.webp", a: "img/mat_1a.webp" },
+    { name: "Person 2", hue: "var(--h2)", c: "img/mat_2.webp", a: "img/mat_2a.webp" },
+    { name: "Background", hue: "var(--h3)", c: "img/mat_bg.webp", a: "img/mat_bga.webp", rgba: "img/mat_bg_rgba.webp" }] },
+  { input: "img/g_input.webp", layers: [
+    { name: "Person 1", hue: "var(--h1)", c: "img/g1_rgba.webp", a: "img/g1_a.webp" },
+    { name: "Person 2", hue: "var(--h2)", c: "img/g2_rgba.webp", a: "img/g2_a.webp" },
+    { name: "Person 3", hue: "var(--h4)", c: "img/g3_rgba.webp", a: "img/g3_a.webp" },
+    { name: "Person 4", hue: "var(--amber)", c: "img/g4_rgba.webp", a: "img/g4_a.webp" },
+    { name: "Person 5", hue: "var(--acc)", c: "img/g5_rgba.webp", a: "img/g5_a.webp" },
+    { name: "Background", hue: "var(--h3)", c: "img/g6_c.webp", a: "img/g6_a.webp", rgba: "img/g6_rgba.webp" }] }
 ];
+let matEx = 0, LAYERS = MATX[0].layers;
 const rig = $("rig"), vmat = $("vmat");
+let orows = [], olinks = [];
 let planes = [], inputPlane = null, chips = [], dragging = false, gapFull = 120;
 const view = { ry: 0, rx: 0, sp: 0 }, tgt = { ry: 0, rx: 0, sp: 0 };
 const EXPLODED = [38, -8, 1], FLAT = [0, 0, 0];
@@ -430,7 +597,16 @@ function layoutMat(){
   const r = $("stage").getBoundingClientRect();
   const pw = clamp(Math.min(r.width * 0.5, (r.height - 220) * 1.2), 220, 660);
   rig.style.setProperty("--pw", pw + "px");
-  gapFull = pw * 0.3;
+  const n = LAYERS.length, cols = 1, rows = n;
+  gapFull = pw * 0.6 / (n - 1);
+  // Output thumbnails: one row per plane, back plane on top, so no arrow crosses another row.
+  const tw = clamp(Math.min(r.width * 0.16, (r.height - 260) / (n * 1.07)), 72, 220);
+  vmat.style.setProperty("--tw", tw + "px");
+  vmat.style.setProperty("--orows", rows);
+  // Centre the stacked image in the space left of the output panel, and shrink it if that space is narrow.
+  const panelW = cols * (2 * tw + 8) + (cols - 1) * 14;
+  vmat.style.setProperty("--shift", ((panelW + 28) / 2) + "px");
+  vmat.style.setProperty("--ssc", clamp((r.width - panelW - 110) / pw, 0.55, 0.84).toFixed(3));
 }
 function mkPlane(hue, label){
   const el = document.createElement("div"); el.className = "plane"; el.style.setProperty("--hue", hue);
@@ -439,6 +615,8 @@ function mkPlane(hue, label){
   return el;
 }
 function buildMat(){
+  LAYERS = MATX[matEx].layers;
+  $("matex").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ex === matEx));
   rig.innerHTML = ""; rig.className = "rig"; $("chips").innerHTML = ""; planes = []; chips = [];
   const n = LAYERS.length;
   for (let i = n - 1; i >= 0; i--) {
@@ -451,7 +629,7 @@ function buildMat(){
   inputPlane = mkPlane("var(--acc)", "");
   inputPlane.classList.add("input");
   inputPlane.style.setProperty("--k", ((n - 1) / 2 + 0.02).toFixed(2));
-  inputPlane.querySelector(".face").innerHTML = '<img alt="" draggable="false" src="img/mat_input.webp"><div class="scan"></div>';
+  inputPlane.querySelector(".face").innerHTML = '<img alt="" draggable="false" src="' + MATX[matEx].input + '"><div class="scan"></div>';
   rig.appendChild(inputPlane);
   LAYERS.forEach((L, i) => {
     const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.style.setProperty("--hue", L.hue);
@@ -459,7 +637,38 @@ function buildMat(){
     b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); planes[i].classList.toggle("off", !on); });
     $("chips").appendChild(b); chips[i] = b;
   });
+  // Output panel: rows from the back plane (top) to the front plane (bottom), so the arrows do not cross.
+  $("outs").innerHTML = ""; $("olinks").innerHTML = ""; orows = []; olinks = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const L = LAYERS[i], row = document.createElement("div");
+    row.className = "orow"; row.style.setProperty("--hue", L.hue);
+    row.innerHTML = '<p></p><div class="pair"><figure><img alt="" src="' + L.a + '"><figcaption>α' + String.fromCharCode(0x2081 + i) + '</figcaption></figure>'
+      + '<figure><img class="rgba" alt="" src="' + (L.rgba || L.c) + '"><figcaption>RGBA</figcaption></figure></div>';
+    row.querySelector("p").textContent = "Plane " + (i + 1) + " · " + L.name.toLowerCase();
+    row.querySelectorAll("img")[0].alt = L.name + " alpha matte"; row.querySelectorAll("img")[1].alt = L.name + " RGBA layer";
+    $("outs").appendChild(row); orows[i] = row;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.innerHTML = '<path fill="none" stroke-width="1.8"/><path/>';
+    g.style.stroke = g.style.fill = L.hue; g.firstChild.style.fill = "none";
+    $("olinks").appendChild(g); olinks[i] = g;
+  }
   setAlpha(false); layoutMat();
+}
+// When the planes are stacked into one image, arrows fan out from its right edge to each plane's alpha and RGBA.
+function drawLinks(){
+  const show = tgt.sp <= 0.3 && planes.some(p => p.classList.contains("on"));
+  vmat.classList.toggle("withouts", show);
+  if (!show || !orows.length) return;
+  const b = vmat.getBoundingClientRect();
+  LAYERS.forEach((L, i) => {
+    const on = planes[i].classList.contains("on") && !planes[i].classList.contains("off");
+    orows[i].classList.toggle("on", on); olinks[i].classList.toggle("on", on);
+    const f = planes[i].querySelector(".face").getBoundingClientRect(), o = orows[i].querySelector(".pair").getBoundingClientRect();
+    const sx = f.right - b.left + 6, sy = f.top + f.height * 0.5 - b.top + ((LAYERS.length - 1) / 2 - i) * (LAYERS.length > 3 ? 8 : 14), ex = o.left - b.left - 10, ey = o.top + o.height / 2 - b.top;
+    const dx = Math.max(30, (ex - sx) * 0.5);
+    olinks[i].firstChild.setAttribute("d", "M" + sx.toFixed(1) + "," + sy.toFixed(1) + " C" + (sx + dx).toFixed(1) + "," + sy.toFixed(1) + " " + (ex - dx).toFixed(1) + "," + ey.toFixed(1) + " " + (ex - 7).toFixed(1) + "," + ey.toFixed(1));
+    olinks[i].lastChild.setAttribute("d", "M" + ex.toFixed(1) + "," + ey.toFixed(1) + " l-9,-5 v10 z");
+  });
 }
 function setAlpha(on){
   rig.classList.toggle("alpha", on);
@@ -477,6 +686,7 @@ function frame(now){
   const sway = (!reduced && !dragging && view.sp > 0.3) ? Math.sin(now / 2600) * 2 : 0;
   rig.style.transform = "rotateX(" + view.rx.toFixed(2) + "deg) rotateY(" + (view.ry + sway).toFixed(2) + "deg)";
   rig.style.setProperty("--gap", (Math.max(0.006, view.sp) * gapFull).toFixed(2));
+  if (document.body.dataset.view === "mat") drawLinks();
   requestAnimationFrame(frame);
 }
 async function playMat(){
@@ -514,6 +724,7 @@ $("spread").addEventListener("input", e => {
 });
 $("toggleview").addEventListener("click", () => { rig.classList.remove("composed"); if (tgt.sp > 0.3) setView(...FLAT); else setView(...EXPLODED); });
 $("seg-c").addEventListener("click", () => setAlpha(false));
+$("matex").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { matEx = +b.dataset.ex; playMat(); }));
 $("seg-a").addEventListener("click", () => setAlpha(true));
 let px = 0, py = 0;
 vmat.addEventListener("pointerdown", e => { if (e.target.closest(".bottom")) return; dragging = true; px = e.clientX; py = e.clientY; vmat.classList.add("dragging"); vmat.setPointerCapture(e.pointerId); });
@@ -526,6 +737,13 @@ addEventListener("resize", layoutMat);
 const cmp = $("cmp");
 const setX = v => { cmp.style.setProperty("--x", v + "%"); $("cmprange").value = v; };
 $("cmprange").addEventListener("input", e => { ++run; cmp.style.setProperty("--x", e.target.value + "%"); });
+// Examples cut from the paper's figures. L: pictures that can go left of the divider; R: MP-Mat.
+const CX = {
+  cm: [{"t": "Hair strand", "ar": 1.504, "L": [["Input", "img/cm0_in.webp"], ["EVA+MG", "img/cm0_eva.webp"], ["InstMatte", "img/cm0_inst.webp"], ["E2E-HIM", "img/cm0_e2e.webp"], ["Maggie", "img/cm0_mag.webp"], ["Ground truth", "img/cm0_gt.webp"]], "R": "img/cm0_mp.webp", "def": 4, "th": "img/cm0_in.webp"}, {"t": "Divers", "ar": 1.506, "L": [["Input", "img/cm1_in.webp"], ["EVA+MG", "img/cm1_eva.webp"], ["InstMatte", "img/cm1_inst.webp"], ["E2E-HIM", "img/cm1_e2e.webp"], ["Maggie", "img/cm1_mag.webp"], ["Ground truth", "img/cm1_gt.webp"]], "R": "img/cm1_mp.webp", "def": 4, "th": "img/cm1_in.webp"}, {"t": "Basketball", "ar": 1.502, "L": [["Input", "img/cm2_in.webp"], ["EVA+MG", "img/cm2_eva.webp"], ["InstMatte", "img/cm2_inst.webp"], ["E2E-HIM", "img/cm2_e2e.webp"], ["Maggie", "img/cm2_mag.webp"], ["Ground truth", "img/cm2_gt.webp"]], "R": "img/cm2_mp.webp", "def": 4, "th": "img/cm2_in.webp"}, {"t": "Rugby tackle", "ar": 1.508, "L": [["Input", "img/cm3_in.webp"], ["EVA+MG", "img/cm3_eva.webp"], ["InstMatte", "img/cm3_inst.webp"], ["E2E-HIM", "img/cm3_e2e.webp"], ["Maggie", "img/cm3_mag.webp"], ["Ground truth", "img/cm3_gt.webp"]], "R": "img/cm3_mp.webp", "def": 4, "th": "img/cm3_in.webp"}, {"t": "Five people", "ar": 1.505, "L": [["Input", "img/cm4_in.webp"], ["EVA+MG", "img/cm4_eva.webp"], ["InstMatte", "img/cm4_inst.webp"], ["E2E-HIM", "img/cm4_e2e.webp"], ["Maggie", "img/cm4_mag.webp"], ["Ground truth", "img/cm4_gt.webp"]], "R": "img/cm4_mp.webp", "def": 4, "th": "img/cm4_in.webp"}, {"t": "Windswept hair", "ar": 1.0, "L": [["Input", "img/cm5_in.webp"], ["EVA+MG", "img/cm5_eva.webp"], ["InstMatte", "img/cm5_inst.webp"], ["E2E-HIM", "img/cm5_e2e.webp"], ["Maggie", "img/cm5_mag.webp"], ["Ground truth", "img/cm5_gt.webp"]], "R": "img/cm5_mp.webp", "def": 4, "th": "img/cm5_in.webp"}, {"t": "Two women", "ar": 1.66, "L": [["Input", "img/cm6_in.webp"], ["EVA+MG", "img/cm6_eva.webp"], ["InstMatte", "img/cm6_inst.webp"], ["E2E-HIM", "img/cm6_e2e.webp"], ["Maggie", "img/cm6_mag.webp"], ["Ground truth", "img/cm6_gt.webp"]], "R": "img/cm6_mp.webp", "def": 4, "th": "img/cm6_in.webp"}, {"t": "Group, hands", "ar": 0.883, "L": [["Input", "img/cm7_in.webp"], ["EVA+MG", "img/cm7_eva.webp"], ["InstMatte", "img/cm7_inst.webp"], ["E2E-HIM", "img/cm7_e2e.webp"], ["Maggie", "img/cm7_mag.webp"], ["Ground truth", "img/cm7_gt.webp"]], "R": "img/cm7_mp.webp", "def": 4, "th": "img/cm7_in.webp"}, {"t": "Group, raised arm", "ar": 0.654, "L": [["Input", "img/cm8_in.webp"], ["EVA+MG", "img/cm8_eva.webp"], ["InstMatte", "img/cm8_inst.webp"], ["E2E-HIM", "img/cm8_e2e.webp"], ["Maggie", "img/cm8_mag.webp"], ["Ground truth", "img/cm8_gt.webp"]], "R": "img/cm8_mp.webp", "def": 4, "th": "img/cm8_in.webp"}, {"t": "Curly hair", "ar": 1.773, "L": [["Input", "img/hr0_in.webp"]], "R": "img/hr0_mp.webp", "def": 0, "th": "img/hr0_in.webp"}, {"t": "Child's curls", "ar": 0.659, "L": [["Input", "img/hr1_in.webp"]], "R": "img/hr1_mp.webp", "def": 0, "th": "img/hr1_in.webp"}, {"t": "Hair in the wind", "ar": 1.495, "L": [["Input", "img/hr2_in.webp"]], "R": "img/hr2_mp.webp", "def": 0, "th": "img/hr2_in.webp"}],
+  rm: [{"t": "Living room", "ar": 1.003, "L": [["Input", "img/ex_rm1_in.webp"], ["Inst-inpaint", "img/ex_rm1_inst.webp"], ["DragonDiffusion", "img/ex_rm1_dragon.webp"], ["MP-Mat + BI", "img/ex_rm1_mpbi.webp"]], "R": "img/ex_rm1_mp.webp", "def": 0, "th": "img/ex_rm1_in.webp"}, {"t": "Beach crowd", "ar": 1.787, "L": [["Input", "img/ex_rm2_in.webp"], ["DragonDiffusion", "img/ex_rm2_dragon.webp"]], "R": "img/ex_rm2_mp.webp", "def": 0, "th": "img/ex_rm2_in.webp"}, {"t": "Two children", "ar": 1.572, "L": [["Input", "img/ex_rm3_in.webp"], ["DragonDiffusion", "img/ex_rm3_dragon.webp"]], "R": "img/ex_rm3_mp.webp", "def": 0, "th": "img/ex_rm3_in.webp"}],
+  ro: [{"t": "Two women", "ar": 1.414, "L": [["Input", "img/ex_ro1_in.webp"], ["Inst-inpaint", "img/ex_ro1_inst.webp"], ["DragonDiffusion", "img/ex_ro1_dragon.webp"]], "R": "img/ex_ro1_mp.webp", "def": 0, "th": "img/ex_ro1_in.webp"}, {"t": "Couple", "ar": 1.628, "L": [["Input", "img/ex_ro2_in.webp"], ["DragonDiffusion", "img/ex_ro2_dragon.webp"]], "R": "img/ex_ro2_mp.webp", "def": 0, "th": "img/ex_ro2_in.webp"}, {"t": "Example 1", "ar": 1.505, "L": [["Input", "img/ex_ro3_in.webp"]], "R": "img/ex_ro3_mp.webp", "def": 0, "th": "img/ex_ro3_in.webp"}, {"t": "Example 2", "ar": 1.501, "L": [["Input", "img/ex_ro4_in.webp"]], "R": "img/ex_ro4_mp.webp", "def": 0, "th": "img/ex_ro4_in.webp"}, {"t": "Example 3", "ar": 1.776, "L": [["Input", "img/ex_ro5_in.webp"]], "R": "img/ex_ro5_mp.webp", "def": 0, "th": "img/ex_ro5_in.webp"}, {"t": "Example 4", "ar": 1.778, "L": [["Input", "img/ex_ro6_in.webp"]], "R": "img/ex_ro6_mp.webp", "def": 0, "th": "img/ex_ro6_in.webp"}],
+  dc: [{"t": "Beach and band", "ar": 1.407, "L": [["Target image", "img/ex_da1_in.webp"], ["DragonDiffusion", "img/ex_da1_dragon.webp"]], "R": "img/ex_da1_mp.webp", "def": 0, "th": "img/ex_da1_in.webp", "ref": "img/ex_da1_ref.webp"}]
+};
 async function playCmp(key){
   const my = ++run, v = VIEWS[key];
   cmp.style.setProperty("--ar", v.ar);
@@ -542,7 +760,155 @@ async function playCmp(key){
     await tween(0, 50, 1100); detail("drag to compare");
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
+
+/* ---------- 2a. comparisons: every sample and every method on one static page ---------- */
+// One row per photo, one column per method; a method a row has no picture for leaves an empty cell.
+const rowOf = e => Object.assign(Object.fromEntries(e.L), { "MP-Mat": e.R }, e.ref ? { "Reference": e.ref } : {});
+const GAL = [
+  // The first four rows are Fig. 4 of the paper, in its order; the rest come from the appendix.
+  { h: "Instance matting", src: "Rows 1–4 follow Fig. 4 of the paper; the other five come from the appendix",
+    cols: ["Input", "EVA+MG", "InstMatte", "E2E-HIM", "Maggie", "MP-Mat", "Ground truth"], rows: [0, 1, 3, 4, 2, 5, 6, 7, 8].map(i => rowOf(CX.cm[i])) },
+  { h: "Instance removal", src: "Editing comparison figure of the paper · BI adds background inpainting",
+    cols: ["Input", "Inst-inpaint", "DragonDiffusion", "MP-Mat", "MP-Mat + BI"], rows: CX.rm.slice(0, 1).map(rowOf) },
+  { h: "Occlusion reordering", src: "Editing comparison figure of the paper",
+    cols: ["Input", "Inst-inpaint", "DragonDiffusion", "MP-Mat"], rows: CX.ro.slice(0, 1).map(rowOf) },
+  // Both kinds of dragging share one section, as (c) and (d) of the paper's editing figure.
+  { h: "Instance dragging", src: "Editing comparison figure of the paper",
+    // One row, every picture the same height: each one's width follows its aspect ratio.
+    strip: [
+      { h: "(c) Within one image", items: [["Input", CX.rm[1].L[0][1], 1.786], ["DragonDiffusion", CX.rm[1].L[1][1], 1.786], ["MP-Mat", CX.rm[1].R, 1.786]] },
+      { h: "(d) Across two images", items: [["Target image", CX.dc[0].L[0][1], 1.407], ["Reference", CX.dc[0].ref, 1.002], ["DragonDiffusion", CX.dc[0].L[1][1], 1.407], ["MP-Mat", CX.dc[0].R, 1.407]] }] }
+];
+function playGal(){
+  ++run; const g = $("gal");
+  if (!g.childElementCount) GAL.forEach((sec, k) => {
+    const el = document.createElement("section"); el.className = "gsec" + (sec.sub ? " sub" : ""); el.id = "gal-" + k;
+    el.innerHTML = "<header><span class=\"k\"></span><div><h3></h3><p class=\"src\"></p></div></header>";
+    el.querySelector(".k").textContent = k + 1;
+    el.querySelector("h3").textContent = sec.h; el.querySelector(".src").textContent = sec.src;
+    if (sec.strip) {
+      const st = document.createElement("div"); st.className = "gstrip";
+      sec.strip.forEach(grp => {
+        const gd = document.createElement("div"); gd.className = "sgrp"; gd.style.flexGrow = grp.items.reduce((a, it) => a + it[2], 0);
+        gd.style.flexBasis = (grp.items.length - 1) * 5 + "px";   // the gaps, so both groups end up the same height
+        const items = document.createElement("div"); items.className = "sitems";
+        grp.items.forEach(([c, src, ar]) => {
+          const f = document.createElement("figure"); f.className = c === "MP-Mat" ? "me" : ""; f.style.flexGrow = ar;
+          f.innerHTML = "<div class='gh'></div><img alt=''>";
+          f.querySelector(".gh").textContent = c; if (c === "MP-Mat") f.querySelector(".gh").classList.add("me");
+          const im = f.querySelector("img"); im.src = src; im.alt = c; im.style.aspectRatio = ar;
+          items.appendChild(f);
+        });
+        const cap = document.createElement("p"); cap.className = "scap"; cap.textContent = grp.h;
+        gd.append(items, cap); st.appendChild(gd);
+      });
+      el.appendChild(st); g.appendChild(el); return;
+    }
+    (sec.parts || [sec]).forEach(part => {
+      if (part.h && sec.parts) { const ph = document.createElement("h4"); ph.className = "gpart"; ph.textContent = part.h; el.appendChild(ph); }
+      const grid = document.createElement("div"); grid.className = "ggrid"; grid.style.setProperty("--cols", part.cols.length);
+      if (sec.parts && part.max) grid.style.maxWidth = part.max + "px";
+      part.cols.forEach(c => { const h = document.createElement("div"); h.className = "gh" + (c.trim() === "MP-Mat" ? " me" : ""); h.textContent = c.trim(); grid.appendChild(h); });
+      part.rows.forEach(r => part.cols.forEach(c => {
+        const cell = document.createElement("div"); cell.className = "gc" + (c.trim() === "MP-Mat" ? " me" : "");
+        if (r[c]) { const im = document.createElement("img"); im.src = r[c]; im.alt = c.trim(); cell.appendChild(im); }
+        else cell.classList.add("empty");
+        grid.appendChild(cell);
+      }));
+      el.appendChild(grid);
+    });
+    g.appendChild(el);
+  });
+  $("vgal").scrollTop = 0;
+  $("steps").classList.add("open");
+}
 $("dragseg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => openTab("dr", b.dataset.sub)));
+
+/* ---------- 2c. tasks: one page with every task and one example of each ---------- */
+const FIG = (src, cap, g, me) => ({ src, cap, g, me });
+const TASKS = [
+  { id: "mat", fam: "Matting", name: "Instance matting",
+    d: "Split a photo of overlapping people into one layer per person plus a background layer. Each layer holds a colour image cᵢ and an alpha matte αᵢ, and the layers add back up to the photo.",
+    io: ["an RGB photo and its depth map", "colour cᵢ and alpha αᵢ for every instance and the background"],
+    rows: [{ figs: [FIG("img/mat_input.webp", "Input", 1.5)], layers: MATX[0].layers }] },
+  { id: "rm", fam: "Editing", name: "Instance removal",
+    d: "Delete one person. Their layer is hidden and, where they overlapped someone, their alpha goes to the layer behind. Pixels outside the edit stay exactly the same.",
+    io: ["the photo's layers and the person to remove", "the photo without that person"],
+    rows: [{ figs: [FIG("img/rm_in.webp", "Input", 1.5), FIG("img/rm_out.webp", "MP-Mat", 1.5, 1)] }] },
+  { id: "ro", fam: "Editing", name: "Occlusion reordering",
+    d: "Change who is in front. Inside the overlap of two people their alphas are swapped. Here the woman's hand on the man's jacket moves behind him.",
+    io: ["the photo's layers and two overlapping people", "the photo with their depth order swapped"],
+    rows: [{ figs: [FIG("img/ro_out.webp", "Input", 1.5), FIG("img/ro_in.webp", "MP-Mat", 1.5, 1)] }] },
+  { id: "dr", fam: "Editing", name: "Instance dragging",
+    d: "Move a person. Their layer is lifted, placed with an affine transform and added back at the chosen depth. The person can also come from a second photo.",
+    io: ["the layers, the person and the target position", "the photo with the person moved or added"],
+    rows: [{ h: "Within one image", sub: "dw", figs: [FIG("img/dw_in.webp", "Input", 1.5), FIG("img/dw_out.webp", "MP-Mat", 1.5, 1)] },
+           { h: "Across two images", sub: "da", figs: [FIG("img/da_ref.webp", "Reference", 0.9), "+", FIG("img/da_in.webp", "Target image", 1.6), FIG("img/da_out.webp", "MP-Mat", 1.6, 1)] }] }
+];
+function buildTasks(){
+  const box = $("tasks"); if (box.childElementCount) return;
+  const sub = document.createElement("p"); sub.className = "sub";
+  sub.textContent = "4 tasks in 2 groups, one example each. All three editing tasks reuse the layers from instance matting; no generative model repaints the photo.";
+  const fams = document.createElement("div"); fams.className = "fams";
+  ["Matting", "Editing"].forEach(f => {
+    const list = TASKS.filter(t => t.fam === f), el = document.createElement("div"); el.className = "fam";
+    el.innerHTML = "<p></p>"; el.querySelector("p").textContent = f === "Editing" ? "Editing by recombining layers" : f;
+    const n = document.createElement("span"); n.textContent = list.length + (list.length > 1 ? " tasks" : " task"); el.querySelector("p").appendChild(n);
+    list.forEach(t => { const a = document.createElement("a"); a.href = "#task-" + t.id; a.textContent = t.name;
+      a.addEventListener("click", e => { e.preventDefault(); jumpTask(t.id); }); el.appendChild(a); });
+    fams.appendChild(el);
+  });
+  const cards = document.createElement("div"); cards.className = "tcards";
+  TASKS.forEach((t, i) => {
+    const c = document.createElement("article"); c.className = "tcard"; c.id = "task-" + t.id;
+    c.innerHTML = "<header><span class='k'></span><div><span class='fm'></span><h4></h4></div><button class='btn ghost play' type='button'>Watch the animation →</button></header><p class='d'></p>" +
+      "<div class='io'><span><b>Input</b><i></i></span><span><b>Output</b><i></i></span></div>";
+    c.querySelector(".k").textContent = i + 1; c.querySelector(".fm").textContent = t.fam; c.querySelector("h4").textContent = t.name;
+    c.querySelector(".d").textContent = t.d;
+    const io = c.querySelectorAll(".io i"); io[0].textContent = t.io[0]; io[1].textContent = t.io[1];
+    io.forEach(x => x.style.fontStyle = "normal");
+    c.querySelector(".play").addEventListener("click", () => openTab(t.id, t.rows[0].sub, true));
+    t.rows.forEach(r => {
+      if (r.h) { const h = document.createElement("h5"); h.textContent = r.h; c.appendChild(h); }
+      const row = document.createElement("div"); row.className = "tfig";
+      const fig = f => { const el = document.createElement("figure"); if (f.me) el.className = "me"; el.style.setProperty("--g", f.g);
+        el.innerHTML = "<img loading='lazy' alt=''><figcaption></figcaption>"; el.querySelector("img").src = f.src; el.querySelector("img").alt = f.cap; el.querySelector("figcaption").textContent = f.cap; return el; };
+      const sym = t => { const s = document.createElement("span"); s.className = t === "+" ? "plus" : "to"; s.textContent = t; s.setAttribute("aria-hidden", "true"); return s; };
+      r.figs.forEach((f, k) => {
+        if (f === "+") { row.appendChild(sym("+")); return; }
+        if (f.me) row.appendChild(sym("→"));
+        row.appendChild(fig(f));
+      });
+      if (r.layers) {
+        row.appendChild(sym("→"));
+        const L = document.createElement("figure"); L.style.setProperty("--g", 1.05);
+        const g = document.createElement("div"); g.className = "layers";
+        g.innerHTML = "<i></i><b>alpha αᵢ</b><b>RGBA</b>";
+        [...r.layers].reverse().forEach((l, k) => {
+          const idx = r.layers.length - k;
+          const s = document.createElement("span"); s.style.setProperty("--hue", l.hue); s.textContent = l.name;
+          const a = document.createElement("img"), b = document.createElement("img");
+          a.src = l.a; b.src = l.rgba || l.c; b.className = "rgba"; a.alt = l.name + " alpha"; b.alt = l.name + " RGBA";
+          a.style.setProperty("--hue", l.hue); b.style.setProperty("--hue", l.hue);
+          g.append(s, a, b);
+        });
+        L.appendChild(g);
+        const cap = document.createElement("figcaption"); cap.textContent = "MP-Mat · one layer per instance"; cap.style.color = "var(--acc)"; cap.style.fontWeight = 600;
+        L.appendChild(cap); row.appendChild(L);
+      }
+      c.appendChild(row);
+    });
+    cards.appendChild(c);
+  });
+  box.append(sub, fams, cards);
+}
+function jumpTask(id){
+  const t = $("task-" + id); if (!t) return;
+  $("vtasks").scrollTo({ top: t.offsetTop - 12, behavior: reduced ? "auto" : "smooth" });
+}
+function playTasks(){
+  ++run; buildTasks(); $("steps").classList.add("open");
+}
 
 /* ---------- 2b. dragging: a hand lifts the person's plane and carries it ---------- */
 const dbox = $("dbox"), spr = $("d-spr"), hand = $("hand");
@@ -588,6 +954,71 @@ async function playDrag(key){
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 
+/* ---------- results: bar charts of the paper's tables ---------- */
+const RES = [
+  { h: "Instance matting", src: "Matting table of the paper · instance-aware methods and the best instance-agnostic baseline",
+    charts: [
+      { m: "SAD on HIM-100k", d: "lower is better", v: [["FBA (+EVA)", 37.76], ["InstMatte", 37.34], ["E2E-HIM", 32.22], ["Maggie", 29.48], ["MP-Mat", 26.75]] },
+      { m: "SAD on SMPMat", d: "lower is better", v: [["MG (+EVA)", 39.73], ["InstMatte", 40.19], ["E2E-HIM", 38.55], ["Maggie", 37.41], ["MP-Mat", 33.25]] }] },
+  { h: "Instance removal", src: "Removal table of the paper · BI adds an off-the-shelf background inpainting step",
+    charts: [
+      { m: "Mean L1 loss", u: "%", d: "lower is better", v: [["Inst-inpaint", 12.69], ["DragonDiffusion", 12.13], ["MP-Mat", 9.37], ["MP-Mat + BI", 3.73]] },
+      { m: "PSNR", u: " dB", d: "higher is better", v: [["Inst-inpaint", 23.09], ["DragonDiffusion", 22.17], ["MP-Mat", 23.58], ["MP-Mat + BI", 25.79]] },
+      { m: "Time per edit", u: " s", d: "lower is better", v: [["Inst-inpaint", 0.1982], ["DragonDiffusion", 0.2139], ["MP-Mat", 0.0003], ["MP-Mat + BI", 0.0169]] }],
+    note: "MP-Mat mattes each image once (0.1117 s); after that every edit only re-adds the planes." },
+  { h: "Occlusion reordering", src: "Reordering table of the paper",
+    charts: [
+      { m: "Mean L1 loss", u: "%", d: "lower is better", v: [["Inst-inpaint", 12.65], ["DragonDiffusion", 13.85], ["MP-Mat", 3.26]] },
+      { m: "PSNR", u: " dB", d: "higher is better", v: [["Inst-inpaint", 21.2], ["DragonDiffusion", 19.82], ["MP-Mat", 28.32]] },
+      { m: "Speed", u: " s", d: "lower is better", v: [["Inst-inpaint", 0.2547], ["DragonDiffusion", 0.2849], ["MP-Mat", 0.1739]] }] }
+];
+const isMe = n => n.startsWith("MP-Mat");
+function playRes(){
+  ++run; const g = $("rgrid"); g.innerHTML = "";
+  RES.forEach(card => {
+    const c = document.createElement("section"); c.className = "rcard";
+    c.innerHTML = '<button class="tbtn" type="button">Table</button><h3></h3><p class="src"></p><div class="body"></div>';
+    c.querySelector("h3").textContent = card.h; c.querySelector(".src").textContent = card.src;
+    const body = c.querySelector(".body");
+    const charts = () => {
+      body.innerHTML = "";
+      card.charts.forEach(ch => {
+        const max = Math.max(...ch.v.map(x => x[1])), box = document.createElement("div"); box.className = "chart";
+        box.innerHTML = "<h4></h4>"; box.querySelector("h4").innerHTML = ch.m + ' <small>· ' + ch.d + "</small>";
+        ch.v.forEach(([name, val]) => {
+          const r = document.createElement("div"); r.className = "brow" + (isMe(name) ? " me" : "");
+          r.innerHTML = '<span class="n"></span><span class="t"><span class="b"></span></span><span class="v"></span>';
+          r.querySelector(".n").textContent = name; r.querySelector(".v").textContent = val + (ch.u || "");
+          r.dataset.tip = name + " · " + ch.m + ": " + val + (ch.u || "");
+          r.querySelector(".b").dataset.w = Math.max(0.6, val / max * 100);
+          box.appendChild(r);
+        });
+        body.appendChild(box);
+      });
+      if (card.note) { const n = document.createElement("p"); n.className = "note"; n.textContent = card.note; body.appendChild(n); }
+      requestAnimationFrame(() => requestAnimationFrame(() => body.querySelectorAll(".b").forEach(b => b.style.width = b.dataset.w + "%")));
+    };
+    const table = () => {
+      const names = card.charts[0].v.map(x => x[0]);
+      let h = '<table class="rtable"><thead><tr><th>Method</th>' + card.charts.map(ch => "<th>" + ch.m + (ch.u ? " (" + ch.u.trim() + ")" : "") + "</th>").join("") + "</tr></thead><tbody>";
+      names.forEach((n, i) => { h += '<tr' + (isMe(n) ? ' class="me"' : "") + "><td>" + n + "</td>" + card.charts.map(ch => "<td>" + ch.v[i][1] + "</td>").join("") + "</tr>"; });
+      body.innerHTML = h + "</tbody></table>";
+      if (card.note) { const n = document.createElement("p"); n.className = "note"; n.textContent = card.note; body.appendChild(n); }
+    };
+    let asTable = false;
+    c.querySelector(".tbtn").addEventListener("click", e => { asTable = !asTable; e.target.textContent = asTable ? "Chart" : "Table"; asTable ? table() : charts(); });
+    charts(); g.appendChild(c);
+  });
+  $("steps").classList.add("open");
+}
+$("rgrid").addEventListener("pointermove", e => {
+  const r = e.target.closest(".brow"), t = $("rtip");
+  if (!r) { t.classList.remove("on"); return; }
+  t.textContent = r.dataset.tip; t.classList.add("on");
+  t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + "px"; t.style.top = (e.clientY - 34) + "px";
+});
+$("rgrid").addEventListener("pointerleave", () => $("rtip").classList.remove("on"));
+
 /* ---------- 3. pipeline walkthrough ---------- */
 const pq = sel => document.querySelectorAll("#pipe " + sel);
 const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on));
@@ -602,101 +1033,105 @@ function pipeSVG(){
     (t2 ? '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 - 3) + '" text-anchor="middle">' + t1 + '</text><text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 13) + '" text-anchor="middle">' + t2 + '</text>'
         : '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 5) + '" text-anchor="middle">' + t1 + '</text>');
   const img = (cls, href, x, y, w, h, stroke) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid slice"/><rect class="frame" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" style="stroke:' + (stroke || "var(--line)") + '"/></g>';
+  // Every module and arrow sits in a hidden group that the walkthrough reveals when it reaches it.
+  const W = (n, html) => '<g class="pv w-' + n + '">' + html + '</g>';
   o.push('<svg viewBox="0 0 1000 600" role="img" aria-label="Animated diagram of the MP-Mat architecture"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
   // ----- top row -----
-  o.push('<text class="zt" x="40" y="20">Scene-geometry multiplane (SG-MP)</text><text class="zt" x="620" y="20">Instance multiplane (Inst-MP)</text>');
+  o.push(W("t1", '<text class="zt" x="40" y="20">Scene-geometry multiplane (SG-MP)</text>') + W("t2", '<text class="zt" x="620" y="20">Instance multiplane (Inst-MP)</text>'));
   o.push('<text class="pv in" x="88" y="40" text-anchor="middle">image I</text>' + img("in", "img/p_img.webp", 40, 46, 96, 62) + '<text class="pv in" x="88" y="128" text-anchor="middle">depth map D</text>' + img("in", "img/p_depth.webp", 40, 134, 96, 62));
-  o.push(ar("a-in", "M140,77 H196") + ar("a-in", "M140,165 H196") + '<path class="ar a-in" d="M168,77 V165"/>');
-  o.push(box("enc", 200, 55, 130, 44, "Scene encoder") + box("pgn", 200, 143, 130, 44, "PGN"));
-  o.push(ar("a-enc", "M332,77 H376") + ar("a-pgn", "M332,165 H376"));
-  o.push('<rect class="box sg" x="380" y="34" width="176" height="170" rx="14"/><text class="lbl" x="468" y="222" text-anchor="middle">SG-MP</text>');
+  o.push(W("ain", ar("a-in", "M140,77 H196") + ar("a-in", "M140,165 H196") + '<path class="ar a-in" d="M168,77 V165"/>'));
+  o.push(W("encpgn", box("enc", 200, 55, 130, 44, "Scene encoder") + box("pgn", 200, 143, 130, 44, "PGN")));
+  o.push(W("aenc", ar("a-enc", "M332,77 H376")) + W("apgn", ar("a-pgn", "M332,165 H376")));
+  o.push(W("sg", '<rect class="box sg" x="380" y="34" width="176" height="170" rx="14"/><text class="lbl" x="468" y="222" text-anchor="middle">SG-MP</text>'));
   for (let i = 2; i >= 0; i--) o.push('<rect class="pv pop2 feat" x="' + (398 + 9*i) + '" y="' + (62 - 7*i) + '" width="62" height="40" rx="3" style="fill:color-mix(in srgb,var(--amber) 35%,var(--panel));stroke:var(--amber);stroke-width:1.5"/>');
   o.push('<text class="pv feat" x="514" y="72" text-anchor="middle">feature</text><text class="pv feat" x="514" y="86" text-anchor="middle">planes</text>');
   for (let i = 2; i >= 0; i--) o.push(img("smask", MASKS[i], 398 + 9*i, 148 - 7*i, 62, 40, "var(--h3)"));
   o.push('<text class="pv smask" x="514" y="152" text-anchor="middle">masks</text><text class="pv smask" x="514" y="166" text-anchor="middle">{Mᵢ}</text>');
-  o.push(ar("a-sg", "M558,120 H612") + '<circle class="box plus" cx="590" cy="120" r="9"/><path d="M584,120 H596 M590,114 V126" style="stroke:var(--text);stroke-width:1.5"/>');
+  o.push(W("asg", ar("a-sg", "M558,120 H612") + '<circle class="box plus" cx="590" cy="120" r="9"/><path d="M584,120 H596 M590,114 V126" style="stroke:var(--text);stroke-width:1.5"/>'));
   o.push('<text class="pv q" x="690" y="40" text-anchor="middle">instance queries {Qᵢ}</text>');
   for (let i = 0; i < 4; i++) o.push('<rect class="pv pop2 q tk" x="' + (646 + 24*i) + '" y="48" width="18" height="18" rx="3" style="fill:' + QH[i] + ';stroke:var(--panel)"/>');
-  o.push(ar("a-q", "M690,70 V94") + box("dec", 620, 98, 140, 44, "Transformer", "decoder") + ar("a-dec", "M762,120 H796") + box("ref", 800, 98, 150, 44, "Refinement", "module"));
+  o.push(W("dec", ar("a-q", "M690,70 V94") + box("dec", 620, 98, 140, 44, "Transformer", "decoder")) + W("refm", ar("a-dec", "M762,120 H796") + box("ref", 800, 98, 150, 44, "Refinement", "module")));
   // ----- PGN detail -----
-  o.push('<rect class="zone" x="40" y="254" width="516" height="326" rx="14"/><text class="zt" x="56" y="276">PGN · one row per plane</text>' + ar("a-pgnd", "M265,190 V250"));
-  o.push('<rect class="box sa" x="182" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(199,417) rotate(-90)" text-anchor="middle">self-attention</text>');
-  o.push('<rect class="box sm2" x="420" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(437,417) rotate(-90)" text-anchor="middle">softmax</text>');
+  o.push(W("pz", '<rect class="zone" x="40" y="254" width="516" height="326" rx="14"/><text class="zt" x="56" y="276">PGN · one row per plane</text>' + ar("a-pgnd", "M265,190 V250")));
+  o.push(W("sa", '<rect class="box sa" x="182" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(199,417) rotate(-90)" text-anchor="middle">self-attention</text>'));
+  o.push(W("sm2", '<rect class="box sm2" x="420" y="290" width="26" height="254" rx="6"/><text class="lbl" transform="translate(437,417) rotate(-90)" text-anchor="middle">softmax</text>'));
   ROWY.forEach((y, r) => {
     o.push('<g class="pv pop2 d0 r' + r + '"><rect class="tk" x="58" y="' + (y - 13) + '" width="30" height="26" rx="5" style="stroke:var(--h2)"/><text x="73" y="' + (y + 4) + '" text-anchor="middle" style="fill:var(--h2)">d′' + ROWN[r] + '</text></g>');
-    o.push(ar("a-e r" + r, "M92," + y + " H112") + '<rect class="box ed" x="116" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="138" y="' + (y + 5) + '" text-anchor="middle">Ɛd</text>' + ar("a-e r" + r, "M162," + y + " H178"));
-    o.push(ar("a-d r" + r, "M210," + y + " H226") + '<rect class="box dd" x="230" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="252" y="' + (y + 5) + '" text-anchor="middle">Dd</text>' + ar("a-d r" + r, "M276," + y + " H294"));
+    o.push(W("ed", ar("a-e r" + r, "M92," + y + " H112") + '<rect class="box ed" x="116" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="138" y="' + (y + 5) + '" text-anchor="middle">Ɛd</text>' + ar("a-e r" + r, "M162," + y + " H178")));
+    o.push(W("dd", ar("a-d r" + r, "M210," + y + " H226") + '<rect class="box dd" x="230" y="' + (y - 15) + '" width="44" height="30" rx="6"/><text class="lbl" x="252" y="' + (y + 5) + '" text-anchor="middle">Dd</text>' + ar("a-d r" + r, "M276," + y + " H294")));
     o.push('<g class="pv pop2 d1 r' + r + '"><rect class="tk" x="298" y="' + (y - 13) + '" width="30" height="26" rx="5" style="fill:color-mix(in srgb,var(--h2) 22%,var(--panel));stroke:var(--h2)"/><text x="313" y="' + (y + 4) + '" text-anchor="middle" style="fill:var(--text)">d' + ROWN[r] + '</text></g>');
-    o.push(ar("a-h r" + r, "M332," + y + " H348") + '<rect class="box hh" x="352" y="' + (y - 17) + '" width="48" height="34" rx="6"/><text class="lbl" x="376" y="' + (y + 5) + '" text-anchor="middle">ℋ</text>' + ar("a-h r" + r, "M402," + y + " H416") + ar("a-m r" + r, "M448," + y + " H462"));
+    o.push(W("hh", ar("a-h r" + r, "M332," + y + " H348") + '<rect class="box hh" x="352" y="' + (y - 17) + '" width="48" height="34" rx="6"/><text class="lbl" x="376" y="' + (y + 5) + '" text-anchor="middle">ℋ</text>' + ar("a-h r" + r, "M402," + y + " H416")) + W("am", ar("a-m r" + r, "M448," + y + " H462")));
     o.push(img("mk r" + r, MASKS[r], 466, y - 26, 78, 52, "var(--h3)") + '<text class="pv mk r' + r + ' sm" x="505" y="' + (y + 40) + '" text-anchor="middle">M' + ROWN[r] + '</text>');
   });
   // ----- refinement detail -----
-  o.push('<rect class="zone" x="590" y="254" width="370" height="326" rx="14"/><text class="zt" x="606" y="276">Refinement module</text>' + ar("a-refd", "M875,146 V250"));
+  o.push(W("rz", '<rect class="zone" x="590" y="254" width="370" height="326" rx="14"/><text class="zt" x="606" y="276">Refinement module</text>' + ar("a-refd", "M875,146 V250")));
   for (let i = 0; i < 4; i++) o.push('<rect class="pv pop2 q2 tk" x="606" y="' + (370 + 24*i) + '" width="18" height="18" rx="3" style="fill:' + QH[i] + ';stroke:var(--panel)"/>');
-  o.push(ar("a-emb", "M628,396 L656,322") + ar("a-emb", "M628,416 H656") + ar("a-emb", "M628,436 L656,510"));
-  o.push(box("ea", 660, 304, 96, 34, "alpha emb.") + box("un", 660, 399, 96, 34, "uncertainty") + box("ec", 660, 494, 96, 34, "colour emb."));
-  o.push(ar("a-un", "M708,397 V342") + ar("a-un", "M708,435 V490"));
-  o.push(ar("a-sa", "M758,321 H772") + box("sa1", 776, 304, 58, 34, "self-att.") + ar("a-sa", "M836,321 H846") + box("mm", 850, 304, 40, 34, "MLP"));
-  o.push(ar("a-sa", "M758,511 H772") + box("sa2", 776, 494, 58, 34, "self-att.") + ar("a-sa", "M836,511 H846") + box("mc", 850, 494, 40, 34, "MLP"));
-  o.push(ar("a-out", "M892,321 H900") + img("oa", "img/p_alpha.webp", 902, 298, 52, 46, "var(--h1)") + '<text class="pv oa sm" x="928" y="360" text-anchor="middle">{αᵢ}</text>');
-  o.push(ar("a-out", "M892,511 H900") + img("oc", "img/p_color.webp", 902, 488, 52, 46, "var(--h1)") + '<text class="pv oc sm" x="928" y="550" text-anchor="middle">{cᵢ}</text>');
+  o.push(W("emb", ar("a-emb", "M628,396 L656,322") + ar("a-emb", "M628,416 H656") + ar("a-emb", "M628,436 L656,510") +
+    box("ea", 660, 304, 96, 34, "alpha emb.") + box("un", 660, 399, 96, 34, "uncertainty") + box("ec", 660, 494, 96, 34, "colour emb.")));
+  o.push(W("aun", ar("a-un", "M708,397 V342") + ar("a-un", "M708,435 V490")));
+  o.push(W("sa12", ar("a-sa", "M758,321 H772") + box("sa1", 776, 304, 58, 34, "self-att.") + ar("a-sa", "M758,511 H772") + box("sa2", 776, 494, 58, 34, "self-att.")));
+  o.push(W("mlp", ar("a-sa", "M836,321 H846") + box("mm", 850, 304, 40, 34, "MLP") + ar("a-sa", "M836,511 H846") + box("mc", 850, 494, 40, 34, "MLP")));
+  o.push(W("aout", ar("a-out", "M892,321 H900") + ar("a-out", "M892,511 H900")) + img("oa", "img/p_alpha.webp", 902, 298, 52, 46, "var(--h1)") + '<text class="pv oa sm" x="928" y="360" text-anchor="middle">{αᵢ}</text>');
+  o.push(img("oc", "img/p_color.webp", 902, 488, 52, 46, "var(--h1)") + '<text class="pv oc sm" x="928" y="550" text-anchor="middle">{cᵢ}</text>');
   o.push('<g class="pv pop2 fin"><rect x="776" y="386" width="176" height="60" rx="9" style="fill:color-mix(in srgb,var(--acc) 14%,var(--panel));stroke:var(--acc);stroke-width:1.5"/><text class="fx" x="864" y="410" text-anchor="middle">Inst-MP {(cᵢ, αᵢ)}</text><text class="fx" x="864" y="432" text-anchor="middle">I = Σ cᵢ αᵢ</text></g>');
   o.push('</svg>');
   return o.join("");
 }
+const show = (...n) => n.forEach(k => pon(".w-" + k));
 const P_STAGES = [
   async x => {
     if (!x.fast) detail("image I and depth map D");
-    pon(".in"); await x.sl(900);
-    await x.live(".a-in", 1600);
+    show("t1"); pon(".in"); await x.sl(900);
+    show("ain", "encpgn"); await x.live(".a-in", 1600);
   },
   async x => {
     if (!x.fast) { detail("predefined plane depths d′ᵢ"); pcls(".pgn", "hot"); }
-    await x.live(".a-pgnd", 900);
+    show("pz"); await x.live(".a-pgnd", 900);
     for (let r = 0; r < 3; r++) { pon(".d0.r" + r); await x.sl(450); }
     if (!x.fast) { detail("encode every plane with the image and depth"); pcls(".ed", "hot"); }
-    await x.live(".a-e", 1400); pcls(".ed", "hot", false);
+    show("ed"); await x.live(".a-e", 1400); pcls(".ed", "hot", false);
     if (!x.fast) { detail("planes exchange information"); pcls(".sa", "hot"); }
-    await x.sl(1500); pcls(".sa", "hot", false);
+    show("sa"); await x.sl(1500); pcls(".sa", "hot", false);
     if (!x.fast) { detail("decode adjusted depths dᵢ"); pcls(".dd", "hot"); }
-    await x.live(".a-d", 1300);
+    show("dd"); await x.live(".a-d", 1300);
     for (let r = 0; r < 3; r++) { pon(".d1.r" + r); await x.sl(450); }
     pcls(".dd", "hot", false); pcls(".pgn", "hot", false);
   },
   async x => {
     if (!x.fast) { detail("ℋ(I, D, dᵢ) for every plane"); pcls(".hh", "hot"); }
-    await x.live(".a-h", 1400); pcls(".hh", "hot", false);
+    show("hh", "sm2"); await x.live(".a-h", 1400); pcls(".hh", "hot", false);
     if (!x.fast) { detail("softmax across planes → masks Mᵢ"); pcls(".sm2", "hot"); }
-    await x.live(".a-m", 1000);
+    show("am"); await x.live(".a-m", 1000);
     for (let r = 0; r < 3; r++) { pon(".mk.r" + r); await x.sl(600); }
     pcls(".sm2", "hot", false);
     if (!x.fast) { detail("scene encoder → feature planes"); pcls(".enc", "hot"); }
-    await x.live(".a-enc", 1100); pon(".feat"); pcls(".enc", "hot", false);
+    show("aenc", "sg"); await x.live(".a-enc", 1100); pon(".feat"); pcls(".enc", "hot", false);
     await x.sl(500);
     if (!x.fast) { detail("features + masks = SG-MP"); pcls(".sg", "hot"); }
-    await x.live(".a-pgn", 1000); pon(".smask");
+    show("apgn"); await x.live(".a-pgn", 1000); pon(".smask");
     await x.sl(1200); pcls(".sg", "hot", false);
   },
   async x => {
     if (!x.fast) detail("SG-MP and K instance queries");
-    await x.live(".a-sg", 1100);
-    pon(".q"); await x.sl(500);
+    show("asg"); await x.live(".a-sg", 1100);
+    show("t2"); pon(".q"); await x.sl(500);
     if (!x.fast) pcls(".dec", "hot");
-    await x.live(".a-q", 1000);
-    await x.live(".a-dec", 900); pcls(".dec", "hot", false);
+    show("dec"); await x.live(".a-q", 1000);
+    show("refm"); await x.live(".a-dec", 900); pcls(".dec", "hot", false);
     if (!x.fast) { detail("refinement module"); pcls(".ref", "hot"); }
-    await x.live(".a-refd", 900); pon(".q2");
+    show("rz"); await x.live(".a-refd", 900); pon(".q2");
     if (!x.fast) { detail("alpha-matte and colour embeddings"); pcls(".ea", "hot"); pcls(".ec", "hot"); }
-    await x.live(".a-emb", 1400);
+    show("emb"); await x.live(".a-emb", 1400);
     if (!x.fast) { detail("uncertainty maps mark the hard boundary regions"); pcls(".un", "hot"); }
-    await x.live(".a-un", 1400);
+    show("aun"); await x.live(".a-un", 1400);
     pcls(".ea", "hot", false); pcls(".ec", "hot", false); pcls(".un", "hot", false); pcls(".ref", "hot", false);
   },
   async x => {
     if (!x.fast) { detail("self-attention, then one MLP head per output"); pcls(".sa1", "hot"); pcls(".sa2", "hot"); }
-    await x.live(".a-sa", 1500); pcls(".sa1", "hot", false); pcls(".sa2", "hot", false);
+    show("sa12"); await x.live(".w-sa12 .a-sa", 1000); pcls(".sa1", "hot", false); pcls(".sa2", "hot", false);
     if (!x.fast) { pcls(".mm", "hot"); pcls(".mc", "hot"); }
-    await x.live(".a-out", 900);
+    show("mlp"); await x.live(".w-mlp .a-sa", 800);
+    show("aout"); await x.live(".a-out", 900);
     if (!x.fast) detail("alpha mattes {αᵢ}");
     pon(".oa"); await x.sl(900);
     if (!x.fast) detail("colours {cᵢ}");
@@ -713,16 +1148,23 @@ function playerUI(){
   $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
   $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
 }
+// Build the diagram once and reset its state, so jumping between stages never reloads images or replays earlier animations.
+function pipeReset(){
+  const b = $("pipe"); b.classList.add("instant");
+  if (!b.querySelector("svg")) b.innerHTML = pipeSVG();
+  b.querySelectorAll(".on,.hot,.live,.seen").forEach(e => e.classList.remove("on", "hot", "live", "seen"));
+  return b;
+}
+const pipeSettle = b => { pq(".pop2.on").forEach(e => e.classList.add("seen")); void b.offsetWidth; b.classList.remove("instant"); };
 async function runFrom(k){
   const my = ++run; pPaused = false;
-  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const boxEl = pipeReset();
   const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
   const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
   const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
   try {
-    boxEl.classList.add("instant");
     for (let j = 0; j < k; j++) await P_STAGES[j](fast);
-    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    pipeSettle(boxEl);
     for (let j = k; j < P_STAGES.length; j++) {
       pStage = j; pBusy = true; setStep(j, ""); playerUI();
       await wait(350);
@@ -734,9 +1176,10 @@ async function runFrom(k){
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 async function pipeFinal(){
-  ++run; $("pipe").innerHTML = pipeSVG();
+  ++run; const b = pipeReset();
   const fast = { fast: true, sl: async () => {}, live: async () => {} };
   for (const st of P_STAGES) await st(fast);
+  pipeSettle(b);
   pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, "I = Σ cᵢ αᵢ"); playerUI();
 }
 $("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
@@ -744,28 +1187,40 @@ $("pagain").addEventListener("click", () => runFrom(pStage));
 $("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
 $("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
 $("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
-$("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
+$("steps").addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const k = [...$("steps").children].indexOf(li);
+  if (tab === "pipe") runFrom(k);
+  else if (tab === "tasks") jumpTask(TASKS[k].id);
+  else if (tab === "cm") { const v = $("vgal"), t = $("gal-" + k); v.scrollTo({ top: t.offsetTop - 12, behavior: reduced ? "auto" : "smooth" }); }
+});
 
 /* ---------- navigation ---------- */
 let dragSub = "dw";
-const HASH = { mat: "matting", rm: "removal", ro: "reordering", dr: "dragging", pipe: "pipeline" };
+const HASH = { tasks: "tasks", mat: "matting", cm: "comparison", rm: "removal", ro: "reordering", dr: "dragging", res: "results", pipe: "pipeline" };
 function openTab(t, sub, push){
-  if (!HASH[t]) t = "mat";
+  if (!HASH[t]) t = "tasks";
   tab = t; if (sub) dragSub = sub;
-  const key = t === "dr" ? dragSub : t, kind = t === "mat" ? "mat" : t === "pipe" ? "pipe" : t === "dr" ? "drag" : "cmp";
+  const key = t === "dr" ? dragSub : t;
+  const kind = t === "tasks" ? "tasks" : t === "mat" ? "mat" : t === "pipe" ? "pipe" : t === "res" ? "res" : t === "cm" ? "gal" : t === "dr" ? "drag" : "cmp";
   document.body.dataset.view = kind;
-  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  // The four animated task views belong to the Tasks tab, whose page opens them.
+  const sel = ["mat", "rm", "ro", "dr"].includes(t) ? "tasks" : t;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === sel));
   $("pipebtn").setAttribute("aria-pressed", t === "pipe");
-  $("steps").className = "steps" + (t === "pipe" ? " click" : "");
+  $("steps").className = "steps" + (t === "pipe" || t === "cm" || t === "tasks" ? " click" : "");
   setTexts(key);
   $("dragseg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sub === dragSub));
-  $("replay").style.display = t === "pipe" ? "none" : "";
+  $("replay").style.display = t === "pipe" || t === "res" || t === "cm" || t === "tasks" ? "none" : "";
   if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
   start();
 }
 function start(){
-  if (tab === "mat") reduced ? finalMat() : playMat();
+  if (tab === "tasks") playTasks();
+  else if (tab === "mat") reduced ? finalMat() : playMat();
   else if (tab === "pipe") reduced ? pipeFinal() : runFrom(0);
+  else if (tab === "res") playRes();
+  else if (tab === "cm") playGal();
   else if (tab === "dr") playDrag(dragSub);
   else playCmp(tab);
 }
@@ -782,7 +1237,7 @@ function themeLabel(){
   const dark = root.dataset.theme === "dark";
   $("theme").textContent = dark ? "Light theme" : "Dark theme";
 }
-const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "mat";
+const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "tasks";
 addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
 themeLabel();
 requestAnimationFrame(frame);

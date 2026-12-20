@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compose-In-Mind layer demo, light</title>
+<title>Compose-In-Mind layer demo</title>
+<meta name="claude:search" content="Animated demo of Compose-In-Mind (CoM), a layered image generation method. A 3D stage plays the method on real examples: an instruction is read, one global prior token appears per instance, masked local prior grids are filled step by step, and the layers are rendered and stacked. A pipeline walkthrough animates the architecture diagram. Viewers switch between generation, decomposition and editing, orbit the layer stack and hide single layers. Light research project page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -14,7 +15,7 @@
 body{font-size-adjust:.47;font-variant-numeric:lining-nums tabular-nums}
 h1,h2{font-size-adjust:none}
 .tabs button{white-space:nowrap;font-size-adjust:.43}
-/* Layout idea: a narrow reading column on the left narrates the pipeline; the rest is one dark 3D stage where the layer stack is built. Single light theme by choice. */
+/* Layout idea: a narrow reading column on the left narrates the pipeline; the rest is a 3D stage where the layer stack is built. Light theme by default; a dark theme follows below. */
 :root{
   color-scheme: light;
   --ink:#eceef5;          /* stage background */
@@ -57,6 +58,14 @@ h1 em{color:var(--acc);transition:color .4s}
 body[data-task="pipe"]{--acc:#3566d0}
 .pipebtn{width:100%;margin-top:-12px;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:500;color:var(--muted);text-align:left;display:flex;justify-content:space-between;transition:background .2s,color .2s,border-color .2s}
 .pipebtn:hover{color:var(--text);border-color:#3566d0}
+#learnbtn{margin-top:-14px}
+body[data-task="learn"]{--acc:#3566d0}
+body[data-task="learn"] .row.spacing, body[data-task="learn"] #toggleview{display:none}
+body[data-task="learn"] .steps li{cursor:pointer}
+body[data-task="learn"] .steps li:hover{opacity:1;color:var(--text)}
+body[data-task="learn"] #replay{display:none}
+body[data-task="learn"] .side > section{display:none}
+body[data-task="learn"] .steps li:nth-child(n+3), body[data-task="learn"] .prog i:nth-child(n+3){display:none}
 .pipebtn[aria-pressed="true"]{color:var(--text);border:1px solid color-mix(in srgb,var(--acc) 60%,transparent);background:color-mix(in srgb,var(--acc) 18%,transparent)}
 body[data-task="pipe"] .row.spacing, body[data-task="pipe"] #toggleview{display:none}
 .pipe{position:absolute;left:0;right:0;top:92px;bottom:66px;display:none;overflow:auto;padding:0 20px}
@@ -74,22 +83,22 @@ body[data-task="pipe"] .row.spacing, body[data-task="pipe"] #toggleview{display:
 body[data-task="pipe"] .steps li{cursor:pointer}
 body[data-task="pipe"] .steps li:hover{opacity:1;color:var(--text)}
 body[data-task="pipe"] #replay{display:none}
-body[data-task="pipe"] .controls{display:none}
 .stage.pipe-mode .pipe{display:block}
 .stage.pipe-mode .scene,.stage.pipe-mode .tokens,.stage.pipe-mode .hint{display:none}
 .pipe svg{display:block;width:100%;height:100%;min-width:740px;min-height:430px}
 .pipe text{font-family:var(--mono);font-size:12px;fill:var(--muted)}
-.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .zt{font-size:12.5px;letter-spacing:.02em;fill:var(--acc)}
 .pipe .big{font-family:var(--display);font-style:italic;font-size:30px;fill:var(--text)}
 .pipe .lbl{fill:var(--text);font-family:var(--body);font-size:13px;font-weight:500}
-.pv{opacity:0;transition:opacity .45s}
-.pv.on{opacity:1}
+.pv{opacity:0;transition:opacity .45s;pointer-events:none}   /* hidden parts must not catch clicks meant for what is under them */
+.pv.on{opacity:1;pointer-events:auto}
 .pop{transform-box:fill-box;transform-origin:center}
 .pop.on{animation:ppop .42s cubic-bezier(.2,1.5,.4,1)}
+.pop.on.seen{animation:none}
 .tok{fill:#ffffff;stroke:#9a9ebb;stroke-width:1.5}
 .tok.img{stroke:#13917a;stroke-dasharray:3 3}
 .tok.sw{fill:#5bb4e0;stroke:#1b78a8}
-.fly{transform-box:fill-box;transform-origin:center;opacity:0;transition:transform .75s cubic-bezier(.5,0,.2,1), opacity .3s}
+.fly{transform-box:fill-box;transform-origin:center;opacity:0;pointer-events:none;transition:transform .75s cubic-bezier(.5,0,.2,1), opacity .3s}
 .ar{fill:none;stroke:#9a9ebb;stroke-width:1.6;opacity:0;transition:opacity .3s,stroke .3s}
 .ar.on{opacity:.9}
 .ar.live{opacity:1;stroke:var(--acc);stroke-dasharray:5 5;animation:dash .45s linear infinite}
@@ -97,6 +106,35 @@ body[data-task="pipe"] .controls{display:none}
 .box.hot{stroke:var(--acc);filter:drop-shadow(0 0 9px var(--acc))}
 .cell{fill:rgba(80,86,130,.07);stroke:rgba(80,86,130,.3);transition:fill .3s,stroke .3s}
 .cell.sel{fill:var(--amber);stroke:#b07d12}
+.cell.pj,.ltb.pj{stroke:var(--acc);stroke-width:2.4}
+.pz{fill:rgba(255,255,255,.82);stroke:var(--line);stroke-width:1.2}
+.ltb{fill:#fff;stroke:#9a9ebb;stroke-width:1.4;transition:fill .3s,stroke .3s}
+.lres{fill:#fff;stroke:#9a9ebb;stroke-width:1.8}
+.pipe .lv{fill:var(--text);font-size:14px}
+.pipe .lcap{font-size:10.5px}
+.pipe .lv .sx{font-size:9.5px}
+.pipe .gv{fill:var(--text)}
+.pipe .gk{font-weight:600}
+.vch,.mtab{cursor:pointer}
+.mtab rect{fill:#f1f2f7;stroke:var(--line);stroke-width:1.2}
+.pipe .mtab text{font-size:12px;fill:var(--muted)}
+.mtab.on rect{fill:#fff;stroke:var(--acc)}
+.pipe .mtab.on text{fill:var(--acc);font-weight:600}
+.mtab:hover rect{stroke:var(--acc)}
+.tar{fill:none;stroke:#9a9ebb;stroke-width:1.4}
+.pipe .tv{fill:var(--text);font-size:12px}
+.fc{stroke-width:1.2}
+.rb{fill:rgba(84,170,140,.16);stroke:#6fb39a;stroke-width:1.3}
+.vq{fill:#eef0f5;stroke:#b8bccd;stroke-width:1.2}
+.rarc{fill:none;stroke-width:1.4;stroke-dasharray:4 3}
+.pipe .rlab{font-style:italic}
+.fcell{fill:rgba(80,86,130,.25);stroke:rgba(80,86,130,.45)}
+.vch rect{fill:#fff;stroke:#9a9ebb;stroke-width:1.3;transition:fill .2s,stroke .2s}
+.vch:hover rect{stroke:var(--acc)}
+.pipe .vch text{fill:var(--text);font-size:12px}
+.pipe .vch.on text{fill:#fff}
+.vch.off{opacity:.3;pointer-events:none}
+.cw{fill:rgba(80,86,130,.08);stroke:rgba(80,86,130,.35);transition:fill .3s}
 .noise{fill:var(--amber);stroke:#b07d12;stroke-dasharray:2 2}
 .noise.on{animation:blink .25s steps(2) infinite}
 @keyframes ppop{from{transform:scale(.3)}to{transform:scale(1)}}
@@ -237,6 +275,47 @@ input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
 .prompt{font-size:14px}
 .home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
 .home:hover{color:var(--acc);border-color:var(--acc)}
+/* ---------- dark theme: the same page on the old dark palette ---------- */
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --ink:#0d0e1a; --panel:#14162a; --line:#2a2d4a; --text:#edecf6; --muted:#9c9dbb;
+  --gen:#a998f5; --dec:#5fcab1; --edit:#f2a27a; --amber:#f6c95c;
+}
+:root[data-theme="dark"] body[data-task="pipe"], :root[data-theme="dark"] body[data-task="learn"]{--acc:#7fa3f0}
+:root[data-theme="dark"] .pipebtn:hover{border-color:#7fa3f0}
+:root[data-theme="dark"] .tabs, :root[data-theme="dark"] .prompt{background:#0f1122}
+:root[data-theme="dark"] .prompt{color:#cfd0e6}
+:root[data-theme="dark"] .btn.ghost:hover{background:#1b1e38}
+:root[data-theme="dark"] .player{background:linear-gradient(to top,rgba(13,14,26,.96) 60%,transparent)}
+:root[data-theme="dark"] .tokens{background:linear-gradient(to top,rgba(13,14,26,.94) 55%,transparent)}
+:root[data-theme="dark"] .chip{background:#12142a}
+:root[data-theme="dark"] .chip:hover{background:#191c38}
+:root[data-theme="dark"] .stage{background:
+    radial-gradient(60% 55% at 50% 48%, color-mix(in srgb,var(--acc) 16%,transparent), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(255,255,255,.055) 1px, transparent 1.5px) 0 0/26px 26px,
+    var(--ink)}
+:root[data-theme="dark"] .plane{background:rgba(22,24,46,.22)}
+:root[data-theme="dark"] .rig.composed .plane.bg{box-shadow:0 30px 90px -30px #000, 0 0 80px -20px var(--acc)}
+:root[data-theme="dark"] .stage.burst::after{background:radial-gradient(34% 40% at 50% 46%,color-mix(in srgb,var(--acc) 30%,transparent),transparent 72%);mix-blend-mode:screen}
+/* pipeline and prior-learning diagrams */
+:root[data-theme="dark"] .tok{fill:#1b1e38;stroke:#676b95}
+:root[data-theme="dark"] .tok.img{stroke:#63d0b6}
+:root[data-theme="dark"] .tok.sw{fill:#2a6f8f;stroke:#7fd4f5}
+:root[data-theme="dark"] .pipe text.swt{fill:#7fd4f5 !important}
+:root[data-theme="dark"] .ar, :root[data-theme="dark"] .tar{stroke:#676b95}
+:root[data-theme="dark"] .box{fill:#161935}
+:root[data-theme="dark"] .cell{fill:rgba(160,166,220,.10);stroke:rgba(170,176,230,.3)}
+:root[data-theme="dark"] .cell.sel, :root[data-theme="dark"] .noise{stroke:#fff0b8}
+:root[data-theme="dark"] .pipe rect.mini{fill:#1b1e38 !important}
+:root[data-theme="dark"] .pz{fill:rgba(20,22,42,.88)}
+:root[data-theme="dark"] .ltb, :root[data-theme="dark"] .lres, :root[data-theme="dark"] .vch rect{fill:#1b1e38;stroke:#676b95}
+:root[data-theme="dark"] .vch.on text{fill:#0d0e1a}
+:root[data-theme="dark"] .rb{fill:rgba(95,202,177,.16);stroke:#5fcab1}
+:root[data-theme="dark"] .vq{fill:#1b1e38;stroke:#4a4e78}
+:root[data-theme="dark"] .fcell{fill:rgba(160,166,220,.22);stroke:rgba(170,176,230,.45)}
+:root[data-theme="dark"] .cw{fill:rgba(160,166,220,.10);stroke:rgba(170,176,230,.35)}
+:root[data-theme="dark"] #chk rect:first-child{fill:#262a48}
+:root[data-theme="dark"] #chk rect:not(:first-child){fill:#1c1f38}
 </style>
 </head>
 <body data-task="gen">
@@ -256,6 +335,7 @@ input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
     </div>
 
     <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+    <button class="pipebtn" id="learnbtn" type="button" aria-pressed="false"><span>Prior representation learning</span><span aria-hidden="true">→</span></button>
 
     <section>
       <p class="label">Instruction</p>
@@ -281,6 +361,7 @@ input[type=range]{flex:1;accent-color:var(--acc);min-width:0}
       <div class="row">
         <button class="btn" id="replay">Replay</button>
         <button class="btn ghost" id="toggleview">Stack layers</button>
+        <button class="btn ghost" id="theme" type="button">Dark theme</button>
       </div>
     </div>
   </aside>
@@ -348,7 +429,7 @@ const PIPE_STEPS = [
   ["Render and compose","A diffusion renderer decodes each completed prior grid into an RGBA layer. The alpha-weighted sum of the layers is the image."]
 ];
 function setStepTexts(arr){
-  [...$("steps").children].forEach((li, i) => {
+  [...$("steps").children].forEach((li, i) => { if (!arr[i]) return;
     li.querySelector("strong").textContent = arr[i][0];
     li.querySelector("span").textContent = arr[i][1];
   });
@@ -730,6 +811,14 @@ const PIPE = {                                     // the example used in the pa
   prompt: [["A "],["boy",1],[" sitting on the ground in front of a "],["black motorcycle",3],[". To his right, a "],["wicker basket",2],[" holds folded towels."]],
   layers: ["Boy","Basket","Motorcycle","Wall and ground"]
 };
+// What each global token decodes to: semantic class, centroid (x, y), scale s and depth order d, measured on the
+// example's layers; k is the codeword it picks (for illustration).
+const GDESC = [
+  { c: "boy", x: .31, y: .70, s: .36, d: 1, k: 3 },
+  { c: "wicker basket", x: .79, y: .78, s: .27, d: 2, k: 9 },
+  { c: "motorcycle", x: .38, y: .55, s: .49, d: 3, k: 6 },
+  { c: "wall & ground", x: .50, y: .50, s: 1, d: 4, k: 11 }
+];
 const PN = 4, PG = 6, PT = [3, 6, 10, 17];         // layers, slots per side, positions unmasked per round
 const P_TOKX = [350, 384, 418, 452], P_GX = [590, 678, 766, 854], P_GY = 64, P_CP = 13, P_GW = 76;
 const pq = sel => document.querySelectorAll("#pipe " + sel);
@@ -740,11 +829,13 @@ let pipeCols = null, pStage = 0, pBusy = false, pPaused = false, pAuto = false;
 function pipeSVG(){
   const h = HUES, out = [];
   const tok = (x, cls) => '<rect class="pv pop tok ' + cls + '" x="' + x + '" y="70" width="26" height="26" rx="5"/>';
+  // Boxes, titles and labels sit in hidden groups that the walkthrough reveals when it reaches them.
+  const W = (n, html) => '<g class="pv w-' + n + '">' + html + '</g>';
   out.push('<svg viewBox="0 0 1000 600" role="img" aria-label="Animated diagram of the Compose-In-Mind pipeline: global prior generation, local prior generation and pixel rendering">');
   out.push('<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8fad"/></marker>' +
            '<pattern id="chk" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#eceef4"/><rect width="5" height="5" fill="#dcdfe9"/><rect x="5" y="5" width="5" height="5" fill="#dcdfe9"/></pattern></defs>');
   // (a) inputs and global priors
-  out.push('<text class="zt" x="40" y="24">(a) Global prior generation</text>');
+  out.push(W("za", '<text class="zt" x="40" y="24">(a) Global prior generation</text>'));
   for (let k = 0; k < 5; k++) out.push(tok(40 + 34*k, "txt"));
   for (let k = 0; k < 3; k++) out.push(tok(226 + 34*k, "img imgt"));
   out.push('<text class="pv txtl" x="121" y="58" text-anchor="middle">instruction</text><text class="pv imgl" x="273" y="58" text-anchor="middle">image (optional)</text>');
@@ -757,10 +848,10 @@ function pipeSVG(){
   out.push(tok(500, "sw swt") + '<text class="pv swt" x="516" y="58" text-anchor="middle" style="fill:#1b78a8">&lt;switch&gt;</text><path class="ar asw" d="M513,186 V104" marker-end="url(#ah)"/>');
   out.push('<path class="ar atxt" d="M121,104 V184" marker-end="url(#ah)"/><path class="ar aimg" d="M273,104 V184" marker-end="url(#ah)"/>');
   // VLM composer
-  out.push('<rect class="box vlm" x="40" y="190" width="900" height="70" rx="14"/><text class="big" x="490" y="235" text-anchor="middle">VLM Composer</text>' +
-           '<text class="lbl" x="200" y="230" text-anchor="middle">autoregressive</text><text class="lbl" x="790" y="230" text-anchor="middle">bidirectional</text>');
+  out.push(W("vlm", '<rect class="box vlm" x="40" y="190" width="900" height="70" rx="14"/><text class="big" x="490" y="235" text-anchor="middle">VLM Composer</text>' +
+           '<text class="lbl" x="200" y="230" text-anchor="middle">autoregressive</text>') + W("bi", '<text class="lbl" x="790" y="230" text-anchor="middle">bidirectional</text>'));
   // (b) local prior grids
-  out.push('<text class="zt" x="590" y="24">(b) Local prior generation</text>');
+  out.push(W("zb", '<text class="zt" x="590" y="24">(b) Local prior generation</text>'));
   for (let i = 0; i < PN; i++) {
     out.push('<g class="pv grid gr' + i + '"><text x="' + (P_GX[i] + P_GW/2) + '" y="54" text-anchor="middle" style="fill:' + h[i] + '">Layer ' + (i+1) + '</text>');
     for (let c = 0; c < PG*PG; c++) out.push('<rect class="cell c' + c + '" x="' + (P_GX[i] + P_CP*(c % PG)) + '" y="' + (P_GY + P_CP*((c / PG) | 0)) + '" width="11" height="11" rx="2"/>');
@@ -768,7 +859,7 @@ function pipeSVG(){
   }
   // group denoising head
   out.push('<path class="ar ahid" d="M760,262 V312" marker-end="url(#ah)"/>');
-  out.push('<rect class="box head" x="590" y="318" width="340" height="112" rx="12"/><text class="lbl" x="760" y="344" text-anchor="middle">Spatially aligned group denoising</text><text x="760" y="362" text-anchor="middle">flow-matching head · one slot per layer</text>');
+  out.push(W("head", '<rect class="box head" x="590" y="318" width="340" height="112" rx="12"/><text class="lbl" x="760" y="344" text-anchor="middle">Spatially aligned group denoising</text><text x="760" y="362" text-anchor="middle">flow-matching head · one slot per layer</text>'));
   out.push('<text class="pv hin" x="622" y="398" text-anchor="middle" style="font-size:15px;fill:var(--amber)">ε</text>');
   for (let i = 0; i < PN; i++) {
     out.push('<rect class="pv hin noise" x="' + (638 + 24*i) + '" y="385" width="18" height="18" rx="3"/>');
@@ -777,17 +868,17 @@ function pipeSVG(){
   out.push('<path class="ar ahead" d="M742,394 H796" marker-end="url(#ah)"/>');
   out.push('<path class="ar aback" d="M932,374 C996,374 996,104 938,104" marker-end="url(#ah)"/>');
   // (c) pixel rendering
-  out.push('<text class="zt" x="40" y="312">(c) Pixel rendering</text>');
+  out.push(W("zc", '<text class="zt" x="40" y="312">(c) Pixel rendering</text>'));
   for (let i = PN - 1; i >= 0; i--) out.push('<rect class="pv mini" x="' + (44 + 8*(PN-1-i)) + '" y="' + (338 + 7*(PN-1-i)) + '" width="44" height="44" rx="4" style="fill:#ffffff;stroke:' + h[i] + ';stroke-width:1.5"/>');
   out.push('<text class="pv mini" x="78" y="424" text-anchor="middle">completed priors</text>');
-  out.push('<path class="ar ar1" d="M120,376 H144" marker-end="url(#ah)"/><rect class="box rend" x="150" y="340" width="150" height="72" rx="12"/><text class="lbl" x="225" y="372" text-anchor="middle">Layer-wise</text><text class="lbl" x="225" y="390" text-anchor="middle">pixel renderer</text><path class="ar ar2" d="M302,376 H324" marker-end="url(#ah)"/>');
+  out.push('<path class="ar ar1" d="M120,376 H144" marker-end="url(#ah)"/>' + W("rend", '<rect class="box rend" x="150" y="340" width="150" height="72" rx="12"/><text class="lbl" x="225" y="372" text-anchor="middle">Layer-wise</text><text class="lbl" x="225" y="390" text-anchor="middle">pixel renderer</text>') + '<path class="ar ar2" d="M302,376 H324" marker-end="url(#ah)"/>');
   for (let i = 0; i < PN; i++) {
     const x = 330 + 58*i;
     out.push('<g class="pv pop th' + i + '"><rect x="' + x + '" y="350" width="52" height="52" rx="4" fill="url(#chk)"/><image href="img/pipe_' + (i+1) + '.webp" x="' + x + '" y="350" width="52" height="52"/><rect x="' + x + '" y="350" width="52" height="52" rx="4" fill="none" stroke="' + h[i] + '" stroke-width="1.5"/><text x="' + (x + 26) + '" y="420" text-anchor="middle" style="fill:' + h[i] + ';font-size:11px">RGBA ' + (i+1) + '</text></g>');
   }
   out.push('<path class="ar ac" d="M443,430 V460" marker-end="url(#ah)"/><g class="pv pop comp"><image href="img/pipe_comp.webp" x="383" y="468" width="120" height="120"/><rect x="383" y="468" width="120" height="120" rx="5" fill="none" stroke="var(--acc)" stroke-width="1.5"/><text x="372" y="524" text-anchor="end">α-composite</text><text x="372" y="542" text-anchor="end">Σ αᵢ = 1</text></g>');
   // legend
-  out.push('<g class="legend"><rect class="cell" x="48" y="478" width="13" height="13" rx="2"/><text x="70" y="489">masked slot</text><rect class="cell sel" x="48" y="502" width="13" height="13" rx="2"/><text x="70" y="513">selected this round</text><rect x="48" y="526" width="13" height="13" rx="2" fill="#7c8496" stroke="rgba(0,0,0,.18)"/><text x="70" y="537">committed latent</text></g>');
+  out.push('<g class="pv w-legend legend"><rect class="cell" x="48" y="478" width="13" height="13" rx="2"/><text x="70" y="489">masked slot</text><rect class="cell sel" x="48" y="502" width="13" height="13" rx="2"/><text x="70" y="513">selected this round</text><rect x="48" y="526" width="13" height="13" rx="2" fill="#7c8496" stroke="rgba(0,0,0,.18)"/><text x="70" y="537">committed latent</text></g>');
   out.push('</svg>');
   return out.join("");
 }
@@ -810,15 +901,67 @@ function commitCells(batch){
   }
 }
 
+const pel = s => document.querySelector("#pipe " + s);
+let pMax = { g: -1, l: -1 }, pCur = { g: 0, l: 0 };   // last token reached, token shown
+function markChips(kind, i){
+  pMax[kind] = Math.max(pMax[kind], i);
+  pq("." + kind + "ch").forEach(c => { const k = +c.dataset.i, on = k === i;
+    c.classList.toggle("off", k > pMax[kind]); c.classList.toggle("on", on);
+    c.querySelector("rect").style.fill = on ? HUES[k] : ""; c.querySelector("rect").style.stroke = on ? HUES[k] : ""; });
+}
+const SUBS = "₀₁₂₃₄₅₆₇₈₉", SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+// Write base, superscript and subscript into an SVG text, the two small ones stacked in one column.
+function supsub(el, base, sup, sub){
+  const NS = "http://www.w3.org/2000/svg"; el.textContent = base;
+  const a = document.createElementNS(NS, "tspan"), b = document.createElementNS(NS, "tspan");
+  a.setAttribute("class", "sx"); a.setAttribute("dy", "-6"); a.textContent = sup;
+  b.setAttribute("class", "sx"); b.setAttribute("dy", "11"); b.textContent = sub || "";
+  el.append(a); if (sub) { el.append(b); b.setAttribute("dx", -a.getComputedTextLength()); }
+}
+const fvals = D => ["", D.x.toFixed(2), D.y.toFixed(2), D.s.toFixed(2), String(D.d)];   // c is drawn as an embedding
+function setG(i){                        // the global panel builds G_k from this instance's descriptor
+  const D = GDESC[i], h = HUES[i], k = i + 1; pCur.g = i;
+  pel(".gtimg").setAttribute("href", "img/pipe_" + k + ".webp"); pel(".gtfr").style.stroke = h;
+  pq(".fc").forEach(e => { e.style.stroke = h; e.style.fill = "rgba(" + hex2rgb(h) + (e.classList.contains("fcv") ? ",.06)" : e.classList.contains("fcr") ? ",.28)" : ",.16)"); });
+  // f holds the measured values; f′ is the decoder's reconstruction (≈ the same values)
+  fvals(D).forEach((t, r) => { pel(".fv0-" + r).textContent = t; pel(".fv1-" + r).textContent = t ? "≈ " + t : ""; });
+  // c: an illustrative 256-d semantic embedding, drawn as bars (fixed per instance)
+  // c and c′: an illustrative 256-d embedding drawn as bars (fixed per instance); c′ is a close copy of c
+  [0, 1].forEach(m => pq(".eb" + m).forEach((e, b) => { const v = Math.abs((Math.sin(b * 12.9898 + k * 78.233) * 43758.5453) % 1),
+    w = m ? Math.abs((Math.sin(b * 3.7 + k) * 999) % 1) * 0.25 - 0.12 : 0, hgt = 3 + 11 * Math.min(1, Math.max(0, v + w));
+    e.setAttribute("y", 342 - hgt); e.setAttribute("height", hgt); e.style.fill = h; }));
+  pq(".vq").forEach((e, n) => { const on = n === D.k % 4; e.style.fill = on ? h : ""; e.style.stroke = on ? h : ""; });
+  pel(".gtq").textContent = "→ G" + SUBS[k]; pel(".rarc").style.stroke = h;
+  pel(".gtd").textContent = "layer " + k + (i === PN - 1 ? " (bg)" : ""); pel(".gtd2").textContent = "d = " + D.d;
+  pel(".gpan .zt").textContent = "Global prior representation learning";
+  markChips("g", i);
+}
+function setL(i){                        // the local panel builds the target latents of layer k
+  const h = HUES[i], k = i + 1; pCur.l = i;
+  pel(".ltimg").setAttribute("href", "img/pipe_" + k + ".webp"); pel(".ltfr").style.stroke = h;
+  pel(".ltc").textContent = "layer " + k;
+  pq(".tcell").forEach(c => { c.style.fill = "rgba(" + hex2rgb(h) + ",.45)"; c.style.stroke = h; });
+  supsub(pel(".ltl"), "target L", String(k), "i,j");
+  pel(".lpan .zt").textContent = "Local prior representation learning";
+  markChips("l", i);
+}
+// On the prior-learning page, a G button switches the instance its own panel shows.
+$("pipe").addEventListener("click", e => {
+  const ch = e.target.closest(".vch"); if (!ch) return;
+  const i = +ch.dataset.i, kind = ch.classList.contains("lch") ? "l" : "g";
+  if (i <= pMax[kind]) (kind === "l" ? setL : setG)(i);
+});
+
 /* Each stage is a function of a context: sl(ms) waits (and honours pause), live(sel, ms) runs an arrow.
    With ctx.fast the stage only sets its end state, which is how the player jumps to any stage. */
 const PIPE_STAGES = [
   async x => {                                   // 1. encode
     if (!x.fast) detail("text tokens → VLM");
-    pon(".txtl");
+    pon(".w-za"); pon(".txtl");
     for (const t of pq(".txt")) { t.classList.add("on"); await x.sl(150); }
     await x.sl(300);
     pon(".imgt"); pon(".imgl");
+    pon(".w-vlm"); await x.sl(300);
     if (!x.fast) { detail("image tokens follow for decomposition and editing"); pcls(".vlm", "hot"); }
     await Promise.all([x.live(".atxt", 1500), x.live(".aimg", 1500)]);
     pcls(".vlm", "hot", false);
@@ -837,6 +980,7 @@ const PIPE_STAGES = [
   },
   async x => {                                   // 3. initialise local priors
     if (!x.fast) detail("slot = [MASK] + position + layer id + projected Gᵢ");
+    pon(".w-zb"); pon(".w-bi"); await x.sl(400);
     for (let i = 0; i < PN; i++) {
       if (!x.fast) {
         const f = document.querySelector("#pipe .fly" + i);
@@ -849,11 +993,13 @@ const PIPE_STAGES = [
       pon(".gr" + i);
       await x.sl(450);
     }
+    pon(".w-legend");
   },
   async x => {                                   // 4. rounds of unmasking with group denoising
-    pon(".abi"); pon(".ahid"); pon(".aback"); pon(".ahead");
+    pon(".w-head");
     const all = [...Array(PG*PG).keys()];
-    if (x.fast) { commitCells(all); return; }
+    if (x.fast) { pon(".abi"); pon(".ahid"); pon(".aback"); pon(".ahead"); commitCells(all); return; }
+    await x.sl(500);
     const order = all.sort(() => Math.random() - 0.5);
     let done = 0;
     for (let t = 0; t < PT.length; t++) {
@@ -880,8 +1026,10 @@ const PIPE_STAGES = [
   },
   async x => {                                   // 5. render and compose
     if (!x.fast) detail("completed prior grids condition the renderer");
-    pon(".mini");
+    await x.sl(300);
+    pon(".w-zc"); pon(".mini");
     await x.sl(800);
+    pon(".w-rend"); await x.sl(300);
     if (!x.fast) pcls(".rend", "hot");
     await x.live(".ar1", 1100);
     await x.live(".ar2", 700);
@@ -895,14 +1043,101 @@ const PIPE_STAGES = [
   }
 ];
 
+/* ---------- prior representation learning page ---------- */
+function learnSVG(){                     // the two prior spaces, drawn with the same panels as before, larger
+  const out = [];
+  out.push('<svg viewBox="0 0 1000 600" role="img" aria-label="Animated diagram of how CoM learns its global and local prior spaces">');
+  out.push('<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8fad"/></marker>' +
+           '<pattern id="chk" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#eceef4"/><rect width="5" height="5" fill="#dcdfe9"/><rect x="5" y="5" width="5" height="5" fill="#dcdfe9"/></pattern></defs>');
+  // Buttons G₁…G₄ in a panel's corner switch which token (or layer) the panel explains.
+  const chips = kind => { let c = '<text class="lcap" x="' + (548 - 34 * PN) + '" y="304" text-anchor="end">view</text>';
+    for (let i = 0; i < PN; i++) c += '<g class="vch off ' + kind + 'ch" data-i="' + i + '" role="button" aria-label="Show G' + (i+1) + '"><rect x="' + (552 - 34 * (PN - i)) + '" y="290" width="30" height="20" rx="5"/><text x="' + (567 - 34 * (PN - i)) + '" y="304" text-anchor="middle">G' + SUBS[i+1] + '</text></g>';
+    return c; };
+  const arr = (x1, x2, y) => '<path class="tar" d="M' + x1 + ',' + y + ' H' + x2 + '" marker-end="url(#ah)"/>';
+  const bx = (x, w, t, y) => '<rect class="ltb" x="' + x + '" y="' + (y || 342) + '" width="' + w + '" height="32" rx="6"/><text class="tv" x="' + (x + w/2) + '" y="' + ((y || 342) + 21) + '" text-anchor="middle">' + t + '</text>';
+  const cap = (x, y, t) => '<text class="lcap" x="' + x + '" y="' + y + '" text-anchor="middle">' + t + '</text>';
+  const thumb = (cls, y) => '<rect x="56" y="' + y + '" width="64" height="64" rx="4" fill="url(#chk)"/><image class="' + cls + 'img" href="img/pipe_1.webp" x="56" y="' + y + '" width="64" height="64"/><rect class="' + cls + 'fr" x="56" y="' + y + '" width="64" height="64" rx="4" fill="none" stroke-width="1.5"/>';
+  pMax = { g: -1, l: -1 }; pCur = { g: 0, l: 0 };
+
+  // ---- global panel: how a global token is learned, after the paper's Fig. 3a.
+  //      f (with this instance's values) → encoder → VQ → decoder → f′, and f′ must reconstruct f.
+  const T = ' transform="translate(27,0)"';
+  // f and f′ are the same table: name column + value column; c is an embedding drawn as bars
+  const ftab = (x, pr, cls) => { let c = '';
+    ["c", "x", "y", "s", "d"].forEach((t, r) => { const y = 326 + 18 * r;
+      c += '<rect class="fc ' + cls + '" x="' + x + '" y="' + y + '" width="20" height="18"/><text class="tv" x="' + (x + 10) + '" y="' + (y + 13) + '" text-anchor="middle">' + t + pr + '</text>' +
+        '<rect class="fc fcv" x="' + (x + 20) + '" y="' + y + '" width="70" height="18"/><text class="tv fv' + pr.length + '-' + r + '" x="' + (x + 55) + '" y="' + (y + 13) + '" text-anchor="middle"></text>'; });
+    for (let b = 0; b < 15; b++) c += '<rect class="eb eb' + pr.length + '" x="' + (x + 23.5 + 4.2 * b) + '" width="3" rx="0.6"/>';
+    return c; };
+  let gp = '<g class="pv gpan"><rect class="pz" x="40" y="282" width="520" height="188" rx="12"/><text class="zt" x="56" y="304"></text>' + chips("g") +
+    '<g' + T + ' class="pv gt gt0">' + thumb("gt", 339) + '<text class="lcap gtd" x="88" y="417" text-anchor="middle"></text><text class="lcap gtd2" x="88" y="430" text-anchor="middle"></text></g>' +
+    '<g' + T + ' class="pv gt gt1">' + arr(122, 134, 371) + '<text class="lcap" x="136" y="321">f</text>' + ftab(136, "", "fcf") + '</g>' +
+    '<g' + T + ' class="pv gt gt2">' + arr(228, 238, 371) + '<rect class="rb" x="240" y="355" width="52" height="32" rx="7"/><text class="tv" x="266" y="376" text-anchor="middle">Encoder</text>' + cap(266, 400, "MLP") + '</g>' +
+    '<g' + T + ' class="pv gt gt3">' + arr(294, 304, 371);
+  for (let k = 0; k < 4; k++) gp += '<rect class="vq vq' + k + '" x="306" y="' + (337 + 18 * k) + '" width="14" height="14" rx="3"/>';
+  gp += '<text class="lcap gtq" x="313" y="421" text-anchor="middle"></text><text class="lcap" x="313" y="330" text-anchor="middle">VQ</text></g>' +
+    '<g' + T + ' class="pv gt gt4">' + arr(322, 332, 371) + '<rect class="rb" x="334" y="355" width="52" height="32" rx="7"/><text class="tv" x="360" y="376" text-anchor="middle">Decoder</text>' + cap(360, 400, "linear heads W") +
+      arr(388, 398, 371) + '<text class="lcap" x="400" y="321">f′</text>' + ftab(400, "′", "fcr") + '</g>' +
+    '<g' + T + ' class="pv gt gt5"><path class="rarc" d="M455,416 C455,452 191,452 191,420" marker-end="url(#ah)"/><text class="lcap rlab" x="323" y="437" text-anchor="middle">f′ reconstructs f</text></g>' +
+    '<text class="pv gt gt5 lcap" x="56" y="462">Afterwards the codebook is frozen and the VLM learns to output codewords.</text></g>';
+  out.push('<g transform="translate(65,-389) scale(1.45)">' + gp + '</g>');
+
+  // ---- local panel: where the target latents of one layer come from
+  let lp = '<g class="pv lpan"><rect class="pz" x="40" y="282" width="520" height="188" rx="12"/><text class="zt" x="56" y="304"></text>' + chips("l") +
+    '<g class="pv lr lr0">' + thumb("lt", 326) + '<text class="lcap ltc" x="88" y="404" text-anchor="middle"></text>' + cap(88, 417, "encoded alone") + '</g>' +
+    '<g class="pv lr lr1">' + arr(122, 134, 358) + bx(136, 62, "DINOv2") + cap(167, 390, "frozen") + cap(167, 403, "encoder") + '</g>' +
+    '<g class="pv lr lr2">' + arr(200, 212, 358);
+  for (let c = 0; c < 16; c++) lp += '<rect class="fcell" x="' + (214 + 13 * (c % 4)) + '" y="' + (332 + 13 * ((c / 4) | 0)) + '" width="11" height="11" rx="2"/>';
+  lp += cap(240, 400, "m×m patch") + cap(240, 413, "features") + '</g>' +
+    '<g class="pv lr lr3">' + arr(268, 290, 358) + bx(292, 74, "α, |∇α|") + cap(329, 390, "concat per-patch") + cap(329, 403, "mean α, mean |∇α|") + '</g>' +
+    '<g class="pv lr lr4"><text class="lv" x="380" y="363" text-anchor="middle">=</text>';
+  for (let c = 0; c < 16; c++) lp += '<rect class="tcell" x="' + (394 + 13 * (c % 4)) + '" y="' + (332 + 13 * ((c / 4) | 0)) + '" width="11" height="11" rx="2"/>';
+  lp += '<text class="lcap ltl" x="420" y="404" text-anchor="middle">target</text>' +
+    '<text x="464" y="342">one latent</text><text x="464" y="358">per patch</text><text x="464" y="374">(i, j)</text></g>' +
+    '<g class="pv lr lr5"><text class="lcap" x="56" y="440">Encoding each layer alone keeps other instances out of its features; the two alpha</text>' +
+    '<text class="lcap" x="56" y="455">numbers add the matte. The VLM learns to predict these latents with a flow-matching loss.</text></g>';
+  out.push('<g transform="translate(65,-92) scale(1.45)">' + lp + '</g></g>');
+  out.push('</svg>');
+  return out.join("");
+}
+const LEARN_STEPS = [
+  ["Global prior representation learning","A training image is split into instance layers. Each instance's descriptor f = [c, x, y, s, d] (semantic embedding, centroid, scale, depth) is encoded by an MLP and quantized against a learnable codebook. Linear heads decode the codeword into f′, which must reconstruct f. The codebook is then frozen, and its codewords become the global tokens G."],
+  ["Local prior representation learning","Each layer is encoded on its own by a frozen DINOv2 into an m×m grid of patch features. Every patch gets two alpha numbers, mean alpha and mean alpha gradient. These are the target latents the VLM later predicts with a flow-matching loss."]
+];
+const LEARN_STAGES = [
+  async x => {                                   // global prior space
+    const GT = ["split a training image into instance layers; take one", "its descriptor f = [c, x, y, s, d]; c is a 256-d semantic embedding from a segmentation model",
+                "encode f with a lightweight MLP", "vector-quantize to the nearest codeword of a learnable codebook: this is G₁",
+                "decode G₁ with linear heads into f′ = [c′, x′, y′, s′, d′]", "f′ must reconstruct f, so the codewords keep scene structure"];
+    setG(0); pon(".gpan");
+    for (let k = 0; k < GT.length; k++) { if (!x.fast) detail(GT[k]); pon(".gt" + k); await x.sl(1600); }
+    for (let i = 1; i < PN; i++) {
+      setG(i);
+      if (!x.fast) detail("G" + sub(i+1) + " · f = [c, " + fvals(GDESC[i]).slice(1).join(", ") + "] → codeword #" + GDESC[i].k);
+      await x.sl(2000);
+    }
+    if (!x.fast) detail("G₁…G₄ switch the instance");
+  },
+  async x => {                                   // local prior space
+    const LT = ["take one layer of a training image on its own", "encode it with a frozen DINOv2", "an m×m grid of patch features",
+                "append two alpha numbers per patch: mean alpha and mean alpha gradient", "this is the target latent of every slot (i, j) in layer k", "the VLM learns to predict them with a flow-matching loss"];
+    setL(0); pon(".lpan");
+    for (let k = 0; k < LT.length; k++) { if (!x.fast) detail(LT[k]); pon(".lr" + k); await x.sl(1500); }
+    for (let i = 1; i < PN; i++) { setL(i); if (!x.fast) detail("layer " + (i+1) + " · " + PIPE.layers[i].toLowerCase()); await x.sl(1500); }
+    if (!x.fast) detail("G₁…G₄ switch the layer");
+  }
+];
+
+const isWalk = () => task === "pipe" || task === "learn";      // both pages use the stage player
+const MODE = () => task === "learn" ? { svg: learnSVG, stages: LEARN_STAGES } : { svg: pipeSVG, stages: PIPE_STAGES };
 function playerUI(){
   $("pprev").disabled = pStage === 0;
   $("ppause").disabled = !pBusy;
   $("ppause").textContent = pPaused ? "Resume" : "Pause";
-  const last = pStage === PIPE_STAGES.length - 1;
+  const N = MODE().stages.length, last = pStage === N - 1;
   $("pnext").textContent = last ? "Start over" : "Next stage →";
   $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
-  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + PIPE_STAGES.length;
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + N;
 }
 async function runFrom(k){
   const my = ++run; pPaused = false; finished = false;
@@ -910,7 +1145,8 @@ async function runFrom(k){
   $("io").classList.remove("has-input");
   promptNodes(PIPE.prompt).forEach(p => p.node.textContent = p.text);
   const box = $("pipe");
-  box.innerHTML = pipeSVG();
+  const M = MODE(), ST = M.stages;
+  box.innerHTML = M.svg(); pMax = { g: -1, l: -1 };
   const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
   const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async sel => { pon(sel); } };
   const slow = { fast: false, sl: wait, live: async (sel, ms) => { pon(sel); pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
@@ -918,15 +1154,16 @@ async function runFrom(k){
     await loadPipeCols();
     if (my !== run) return;
     box.classList.add("instant");
-    for (let j = 0; j < k; j++) await PIPE_STAGES[j](fast);
+    for (let j = 0; j < k; j++) await ST[j](fast);
+    pq(".pop.on").forEach(e => e.classList.add("seen"));
     void box.offsetWidth;
     box.classList.remove("instant");
-    for (let j = k; j < PIPE_STAGES.length; j++) {
+    for (let j = k; j < ST.length; j++) {
       pStage = j; pBusy = true; setStep(j, ""); playerUI();
       await wait(350);
-      await PIPE_STAGES[j](slow);
+      await ST[j](slow);
       pBusy = false; playerUI();
-      if (!pAuto || j === PIPE_STAGES.length - 1) break;
+      if (!pAuto || j === ST.length - 1) break;
       await wait(1400);
     }
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
@@ -936,36 +1173,41 @@ function pipeFinal(){                    // reduced motion: the finished diagram
   stage.classList.add("pipe-mode");
   $("io").classList.remove("has-input");
   promptNodes(PIPE.prompt).forEach(p => p.node.textContent = p.text);
-  $("pipe").innerHTML = pipeSVG();
+  const M = MODE(); $("pipe").innerHTML = M.svg(); pMax = { g: -1, l: -1 };
   const fast = { fast: true, sl: async () => {}, live: async sel => { pon(sel); } };
-  loadPipeCols().then(async () => { if (my !== run) return; for (const st of PIPE_STAGES) await st(fast); });
-  pStage = PIPE_STAGES.length - 1; pBusy = false; setStep(pStage, "layered image"); playerUI();
+  loadPipeCols().then(async () => { if (my !== run) return; for (const st of M.stages) await st(fast); });
+  pStage = M.stages.length - 1; pBusy = false; setStep(pStage, "layered image"); playerUI();
 }
 $("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
 $("pagain").addEventListener("click", () => runFrom(pStage));
-$("pnext").addEventListener("click", () => runFrom(pStage === PIPE_STAGES.length - 1 ? 0 : pStage + 1));
+$("pnext").addEventListener("click", () => runFrom(pStage === MODE().stages.length - 1 ? 0 : pStage + 1));
 $("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
 $("pauto").addEventListener("change", e => {
   pAuto = e.target.checked; playerUI();
-  if (pAuto && !pBusy && pStage < PIPE_STAGES.length - 1) runFrom(pStage + 1);
+  if (pAuto && !pBusy && pStage < MODE().stages.length - 1) runFrom(pStage + 1);
 });
-[...$("steps").children].forEach((li, i) => li.addEventListener("click", () => { if (task === "pipe") runFrom(i); }));
-const start = () => task === "pipe" ? (reduced ? pipeFinal() : runFrom(0)) : (reduced ? showFinal() : play());
+[...$("steps").children].forEach((li, i) => li.addEventListener("click", () => { if (isWalk() && i < MODE().stages.length) runFrom(i); }));
+const start = () => isWalk() ? (reduced ? pipeFinal() : runFrom(0)) : (reduced ? showFinal() : play());
 
 /* ---------- controls ---------- */
 function selectTask(t, push){
-  if (t !== "pipe" && !SCENES[t]) t = "gen";
+  if (t !== "pipe" && t !== "learn" && !SCENES[t]) t = "gen";
   task = t; document.body.dataset.task = t;
-  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
-  stage.classList.toggle("pipe-mode", t === "pipe");
-  setStepTexts(t === "pipe" ? PIPE_STEPS : DEMO_STEPS);
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe"); $("learnbtn").setAttribute("aria-pressed", t === "learn");
+  stage.classList.toggle("pipe-mode", isWalk());
+  setStepTexts(t === "pipe" ? PIPE_STEPS : t === "learn" ? LEARN_STEPS : DEMO_STEPS);
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.task === t));
-  if (push) { try { history.replaceState(null, "", "#" + ({gen:"generate",dec:"decompose",edit:"edit",pipe:"pipeline"})[t]); } catch (e) {} }
+  if (push) { try { history.replaceState(null, "", "#" + ({gen:"generate",dec:"decompose",edit:"edit",pipe:"pipeline",learn:"priors"})[t]); } catch (e) {} }
   start();
 }
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => selectTask(b.dataset.task, true)));
 $("pipebtn").addEventListener("click", () => selectTask("pipe", true));
+$("learnbtn").addEventListener("click", () => selectTask("learn", true));
 $("replay").addEventListener("click", start);
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const themeLabel = () => { $("theme").textContent = isDark() ? "Light theme" : "Dark theme"; };
+$("theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; themeLabel(); });
+themeLabel();
 $("spread").addEventListener("input", e => {
   const v = e.target.value / 100;
   tgt.sp = v; rig.classList.remove("composed");
@@ -981,7 +1223,7 @@ $("toggleview").addEventListener("click", () => {
 
 let px = 0, py = 0;
 stage.addEventListener("pointerdown", e => {
-  if (e.target.closest(".tokens") || task === "pipe") return;
+  if (e.target.closest(".tokens") || isWalk()) return;
   dragging = true; px = e.clientX; py = e.clientY;
   stage.classList.add("dragging"); stage.setPointerCapture(e.pointerId);
 });
@@ -1002,10 +1244,10 @@ const endDrag = () => { dragging = false; stage.classList.remove("dragging"); };
 stage.addEventListener("pointerleave", () => { hov.tx = hov.ty = 0; });
 stage.addEventListener("pointerup", endDrag);
 stage.addEventListener("pointercancel", endDrag);
-addEventListener("resize", () => { if (task !== "pipe") layout(); });
+addEventListener("resize", () => { if (!isWalk()) layout(); });
 
 /* ---------- boot ---------- */
-const fromHash = () => ({ "#decompose": "dec", "#edit": "edit", "#pipeline": "pipe" })[location.hash] || "gen";
+const fromHash = () => ({ "#decompose": "dec", "#edit": "edit", "#pipeline": "pipe", "#priors": "learn" })[location.hash] || "gen";
 addEventListener("hashchange", () => { const t = fromHash(); if (t !== task) selectTask(t, false); });
 requestAnimationFrame(frame);
 selectTask(fromHash(), false);

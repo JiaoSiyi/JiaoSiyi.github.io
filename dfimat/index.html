@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DFIMat interactive matting demo</title>
+<meta name="claude:search" content="Interactive demo of DFIMat, a decoupled framework for flexible interactive portrait matting in multi-person scenes (ACCV 2024). An automatic tour selects one person in a group photo with boxes, clicks, negative clicks, scribbles and text, all given together in a single round, and ends on the real DFIMat matte for that person. Also covers input types and interaction rounds, the SMPMat synthetic dataset, and an animated stage-by-stage walkthrough of the two networks, ISCN and MRN. Research project page with light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -91,10 +92,45 @@ h1 em{color:var(--acc)}
 .seg button + button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--text)}
 
-/* 1. click to matte */
-body[data-view="mat"] .v-mat{display:grid}
-.v-mat{place-items:center;padding:78px 24px 118px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:min(100%,calc((100vh - 290px)*3.05))}
+/* 1. flexible inputs: any mix of clicks, scribbles, boxes and text, over several rounds */
+body[data-view="mat"] .v-mat{display:flex}
+.v-mat{flex-direction:column;align-items:center;justify-content:safe center;gap:12px;top:62px;padding:10px 24px 14px;overflow-y:auto}
+.pre img{width:34px;height:23px;object-fit:cover;border-radius:3px;vertical-align:middle;margin:-3px 6px -2px -6px}
+.tools{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center;width:100%}
+.tool{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 11px;font-size:13.5px;color:var(--muted);display:inline-flex;align-items:center;gap:7px;transition:background .2s,color .2s,border-color .2s}
+.tool:hover{color:var(--text)}
+.tool[aria-pressed="true"]{color:var(--text);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--panel))}
+.tool svg{width:16px;height:16px;flex:none}
+.txtin{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.txtin input{border:0;background:transparent;font:inherit;font-size:14px;color:var(--text);padding:5px 10px;width:200px;outline:none}
+.txtin button{border:0;border-left:1px solid var(--line);background:transparent;font-size:13.5px;padding:5px 11px;color:var(--muted)}
+.txtin button:hover{color:var(--text);background:var(--field)}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#ov .old{opacity:.95}
+#ov .cf{animation:cfp .9s ease-in-out infinite}
+@keyframes cfp{50%{opacity:.25}}
+.pane .lab{pointer-events:none}
+.tchip{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:5px;z-index:2;pointer-events:none}
+.tchip span{padding:3px 9px;border-radius:6px;background:rgba(15,16,23,.78);color:#fff;font-size:13px;border:1px solid #7fb0f7}
+.tchip span.old{opacity:1}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:28px;color:#d8dae6;font-size:15px;line-height:1.45;z-index:1}
+/* The paper's comparison figure, under the input controls; the view scrolls down to it */
+.vcmp{width:min(100%,1100px);flex:none;margin:22px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.vcmp header{margin-bottom:10px}
+.vcmp h3{margin:0;font-family:var(--display);font-weight:400;font-size:24px;line-height:1.15}
+.vcmp p{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.vcmp img{display:block;width:100%;height:auto;border-radius:6px;background:#fff}
+.mb{width:min(100%,1100px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.hist{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:20px;line-height:1.2;color:var(--text)}
+.hist b{font-family:var(--mono);font-size:17px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin-right:4px}
+.hist .ic{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 11px;border-radius:99px;background:var(--panel);border:1.5px solid color-mix(in srgb,var(--c) 70%,var(--line));box-shadow:0 2px 10px -4px rgba(20,24,60,.25)}
+.hist .ic::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #fff}
+.hist .none{color:var(--muted)}
+.qual{font-size:15px;color:var(--acc)}
+.pre{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:4px 12px;font-size:13px;color:var(--muted)}
+.pre:hover{color:var(--text);border-color:var(--acc)}
+.pre[aria-pressed="true"]{color:var(--text);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--panel))}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:min(80%,calc((100vh - 250px)*2.44));flex:none}
 .pane{position:relative;aspect-ratio:3/2;border-radius:10px;overflow:hidden;background:#000;outline:1px solid var(--line);box-shadow:0 24px 60px -30px rgba(20,24,60,.6)}
 .pane img{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pane .lab{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:6px;background:rgba(15,16,23,.74);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.05em;z-index:2}
@@ -160,6 +196,7 @@ body[data-view="pipe"] .v-pipe{display:block}
 .pv.on{opacity:1}
 .pop2{transform-box:fill-box;transform-origin:center}
 .pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.pop2.on.seen{animation:none}
 .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
 .box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
 .zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
@@ -197,8 +234,12 @@ body[data-view="pipe"] .v-pipe{display:block}
   .hud h2{font-size:24px}
   .hud p{display:none}
   .bottom{padding:10px 16px 14px}
-  .v-mat{padding:56px 12px 190px}
-  .pair{grid-template-columns:1fr;width:min(100%,calc((78vh - 270px)*.75))}
+  .v-mat{top:0;padding:56px 12px 14px}
+  .pair{grid-template-columns:1fr;width:min(100%,calc((78vh - 300px)*.75))}
+  .txtin input{width:150px}
+  body[data-view="mat"] .stage{height:auto;min-height:0}
+  body[data-view="mat"] .v-mat{position:relative;overflow:visible}
+  .pair{width:100%}
   .thumbs button{width:56px}
   .v-res,.v-data{padding:56px 12px 20px}
   .pipe{bottom:104px;padding:0 12px;top:56px}
@@ -215,6 +256,54 @@ body[data-view="pipe"] .v-pipe{display:block}
 .prompt{font-size:14px}
 .home{display:inline-flex;align-items:center;gap:6px;margin:0 0 16px;padding:5px 12px 5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px;text-decoration:none;transition:color .2s,border-color .2s}
 .home:hover{color:var(--acc);border-color:var(--acc)}
+/* Switch between the two walkthroughs: the matting model and the data generation. */
+.pmode{position:absolute;top:20px;right:20px;z-index:3;display:flex;gap:4px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.pmode button{border:0;background:transparent;border-radius:7px;padding:7px 14px;font-weight:500;font-size:14.5px;color:var(--muted);white-space:nowrap;transition:background .25s,color .25s}
+.pmode button:hover{color:var(--text)}
+.pmode button[aria-selected="true"]{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pipe .big{fill:var(--text);font-family:var(--body);font-size:19px;font-weight:500}
+.todata{max-width:1040px;margin:0 auto 14px}
+/* Model diagram, redrawn after Fig. 2 of the paper. */
+.pipe .fb{fill:var(--text);font-family:var(--body);font-size:11.5px;font-weight:600}
+.pipe .fc{fill:var(--text);font-family:var(--body);font-size:11px}
+.pipe .fh{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:600}
+.pipe .fcap{fill:var(--text);font-family:var(--body);font-size:17px}
+.pipe .box.f-te,.pipe .k-te{fill:color-mix(in srgb,#9fb6dd 45%,var(--panel));stroke:#6f8fc6}
+.pipe .box.f-ie,.pipe .k-ie,.pipe .cy .cf2,.pipe .cy .ct,.pipe .cy .cs,.pipe .cube.cy.cf2{fill:color-mix(in srgb,#f6dd8e 55%,var(--panel));stroke:#b9a256}
+.pipe .box.f-vs,.pipe .k-vs{fill:color-mix(in srgb,#c5bdf0 55%,var(--panel));stroke:#7d70c8}
+.pipe .box.f-dec{fill:color-mix(in srgb,#a9d08e 60%,var(--panel));stroke:#6a9a55}
+.pipe .box.f-cc,.pipe .k-cc{fill:color-mix(in srgb,#e8efc8 70%,var(--panel));stroke:#8ea15a}
+.pipe .box.f-mp,.pipe .k-mp{fill:color-mix(in srgb,#efd6f3 70%,var(--panel));stroke:#a679b3}
+.pipe .box.f-crm{fill:color-mix(in srgb,#c8d6ee 55%,var(--panel));stroke:#6f8fc6}
+.pipe .box.f-fa{fill:color-mix(in srgb,#f8dcc8 60%,var(--panel));stroke:#d08a5e}
+.pipe .box.f-prm{fill:color-mix(in srgb,#e3efd8 65%,var(--panel));stroke:#556b45}
+.pipe .k-te,.pipe .k-ie,.pipe .k-vs,.pipe .k-cc,.pipe .k-mp{stroke-width:1}
+.pipe .cube polygon,.pipe .cube rect{stroke-width:.9}
+.pipe .cg .cf2,.pipe .cg .ct,.pipe .cg .cs,.pipe .cube.cg.cf2{fill:color-mix(in srgb,#d9d9d9 70%,var(--panel));stroke:#8a8a8a}
+.pipe .cp .cf2,.pipe .cp .ct,.pipe .cp .cs,.pipe .cube.cp.cf2{fill:color-mix(in srgb,#e7b8ab 70%,var(--panel));stroke:#a06a5d}
+.pipe .cube .cs{filter:brightness(.88)}.pipe .cube .ct{filter:brightness(1.04)}
+.pipe .cube{transition:filter .3s}
+.pipe .cube.hot{filter:drop-shadow(0 0 6px var(--acc))}
+.pipe .ar.dsh{stroke:var(--warm);stroke-dasharray:5 4;opacity:.85}
+/* Data generation diagram, redrawn after Fig. 4 of the paper. */
+.pipe .sdz{fill:color-mix(in srgb,var(--warm) 13%,transparent)}
+.pipe .dg{fill:none;stroke:var(--arrow);stroke-dasharray:5 4;stroke-width:1.2}
+.pipe .trap{fill:color-mix(in srgb,var(--loc) 13%,var(--panel));stroke:color-mix(in srgb,var(--loc) 65%,var(--line));stroke-width:1.1}
+.pipe .qkv{fill:color-mix(in srgb,var(--warm) 20%,var(--panel));stroke:var(--warm);stroke-width:1}
+.pipe .x0{fill:color-mix(in srgb,var(--acc) 22%,var(--panel));stroke:var(--acc);stroke-width:1}
+.pipe .x1{fill:color-mix(in srgb,var(--warm) 22%,var(--panel));stroke:var(--warm);stroke-width:1}
+.pipe .sm{fill:var(--text);font-family:var(--body);font-size:12.5px;font-weight:500}
+.pipe .sm.r{font-weight:400}
+.pipe .capt{fill:var(--text);font-family:var(--body);font-size:13px}
+.pipe .capt.b{font-size:15px;font-weight:600}
+.pipe .capt.i{font-style:italic}
+.pipe .capt.pair{fill:var(--warm);font-weight:600}
+.pipe .pairar{fill:none;stroke:var(--warm);stroke-width:1.4}
+.pipe .cell{fill:var(--field);stroke:var(--muted);stroke-width:.5}
+.pipe .cell.d{fill:var(--muted)}
+.pipe .fm{fill:color-mix(in srgb,var(--loc) 40%,var(--panel));stroke:var(--loc);stroke-width:.6}
+.pmode{display:none}   /* the sidebar buttons switch between the two walkthroughs */
+#databtn{margin-top:-14px}
 </style>
 </head>
 <body data-view="mat">
@@ -228,11 +317,12 @@ body[data-view="pipe"] .v-pipe{display:block}
     </header>
 
     <div class="tabs" role="tablist" aria-label="View">
-      <button role="tab" data-tab="mat" aria-selected="true">Click to matte</button>
+      <button role="tab" data-tab="mat" aria-selected="true">Flexible inputs</button>
       <button role="tab" data-tab="res" aria-selected="false">Inputs and results</button>
       <button role="tab" data-tab="data" aria-selected="false">SMPMat data</button>
     </div>
     <button class="pipebtn" id="pipebtn" type="button" aria-pressed="false"><span>Pipeline walkthrough</span><span aria-hidden="true">→</span></button>
+    <button class="pipebtn" id="databtn" type="button" aria-pressed="false"><span>Data generation</span><span aria-hidden="true">→</span></button>
 
     <p class="about" id="about"></p>
     <ol class="steps" id="steps"></ol>
@@ -253,29 +343,39 @@ body[data-view="pipe"] .v-pipe{display:block}
         <div class="pane" id="paneimg">
           <img id="src" alt="">
           <img id="hl" alt="">
-          <span class="lab">Image + click</span>
-          <span class="mark" id="mark"></span>
-          <span class="ring" id="ring"></span>
-          <span id="dots"></span>
-          <svg class="cursor" id="cursor" viewBox="0 0 26 30" aria-hidden="true"><path d="M4 2 L4 24 L10 18.5 L14.2 28 L18 26.3 L13.9 17 L22 17 Z" fill="#fff" stroke="#1a1c2b" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <svg id="ov" viewBox="0 0 150 100" preserveAspectRatio="none" aria-label="Draw inputs on the photo"></svg>
+          <span class="lab">Image + inputs</span>
+          <div class="tchip" id="tchip"></div>
         </div>
         <div class="pane">
           <img id="matte" alt="Predicted alpha matte">
-          <span class="lab" id="mlab">DFIMat</span>
+          <span class="lab" id="mlab">DFIMat matte</span>
           <span class="scanl" id="scanl"></span>
+          <div class="msg" id="msg"></div>
         </div>
       </div>
-      <div class="bottom">
-        <div class="rowb"><span class="cap">Example</span><span class="thumbs" id="thumbs"></span></div>
-        <p class="cap" style="margin:0">Click a person in the photo. The white dots mark the people a matte is available for.</p>
+      <div class="mb">
+        <div class="row"><span class="hist" id="hist"></span></div>
+        <span class="qual" id="qual"></span>
       </div>
+      <div class="mb">
+        <div class="row"><span class="cap">Input combination</span><span class="row" id="presets" style="gap:6px"></span><button class="btn ghost" id="pausem" type="button">Pause</button></div>
+      </div>
+      <figure class="vcmp">
+        <header><h3>Comparison with other methods</h3><p>Fig. 7 of the paper · the red dot in each image marks the target person</p></header>
+        <img src="img/cmp_visual.webp" alt="Alpha mattes of five target people from ActiveMatting, DIIM, UGDMatting, FGI, RIM, MatAny and DFIMat with mixed inputs" loading="lazy">
+      </figure>
     </div>
 
     <div class="view v-res"><div class="charts" id="charts"></div><p class="fine">SAD is the sum of absolute differences between the predicted and the true matte. All numbers are from the paper, on the SMPMat validation set unless a chart says otherwise.</p></div>
 
-    <div class="view v-data"><div class="charts" id="gallery"></div><p class="fine">Images are samples shown in the paper and its slides.</p></div>
+    <div class="view v-data"><p class="todata"><button class="btn" id="todata" type="button">See how this data is generated →</button></p><div class="charts" id="gallery"></div><p class="fine">Images are samples shown in the paper and its slides.</p></div>
 
     <div class="view v-pipe">
+      <div class="pmode" role="tablist" aria-label="Walkthrough">
+        <button role="tab" data-mode="pipe" aria-selected="true">Matting model</button>
+        <button role="tab" data-mode="pdata" aria-selected="false">Data generation</button>
+      </div>
       <div class="pipe" id="pipe"></div>
       <div class="bottom">
         <span class="cap" id="pcount" style="color:var(--acc)">Stage 1 of 5</span>
@@ -301,13 +401,13 @@ const sleep = (ms, my) => new Promise((res, rej) => setTimeout(() => my === run 
 /* ---------- content ---------- */
 const VIEWS = {
   mat: {
-    title: "Click to matte",
-    about: "Group photos where people stand close together. The red dot marks the click, and every matte shown is a real DFIMat output.",
+    title: "Flexible inputs",
+    about: "DFIMat accepts boxes, clicks, scribbles and text together: any mix of them goes in at once, and it returns the matte of the person they point to. The tour plays on its own; pick a combination below to jump to it. Each matte is a real DFIMat output for that person; the input sequences are drawn on top to illustrate how it is reached.",
     steps: [
-      ["The user points at a person", "One click here. DFIMat also takes scribbles, boxes and text, in any combination and over several rounds."],
-      ["ISCN finds the instance", "The interactive semantic capture network reads the scene and the input together and outputs a mask of the person that was meant."],
-      ["MRN refines the matte", "The matting refinement network takes the image and that mask and predicts the soft alpha matte, including hair and thin edges."],
-      ["Try another person", "Click someone else in the photo, or switch to another photo below. Each click returns only that person, even where people overlap."]
+      ["Give any inputs", "Clicks, scribbles, boxes and text go in together. Negative clicks mark what is not wanted."],
+      ["Contrastive reasoning (follow-up inputs)", "Only if the user adds more inputs after a result: new inputs are compared with the last prediction. Spots marked foreground that were predicted background, and the reverse, form a conflict map that is fed to the decoder."],
+      ["ISCN localizes the person", "The visual sampler takes image features where you marked, the text encoder reads the text, and the decoder outputs a mask of the person meant."],
+      ["MRN refines the matte", "The matting refinement network turns the mask into a soft alpha matte, with hair and thin edges."]
     ]
   },
   res: {
@@ -333,10 +433,21 @@ const VIEWS = {
     about: "How DFIMat works, shown one stage at a time. Click a stage to jump to it.",
     steps: [
       ["Inputs", "An image and whatever the user gives: text, clicks, scribbles or boxes, alone or mixed."],
-      ["One shared space", "A text encoder turns text into text prompts. A visual sampler picks image features at the clicked, scribbled or boxed locations as visual prompts. Prompts and image features meet in a joint image-text space."],
-      ["Decode the target", "A decoder with object, text and visual queries lets prompts and image features interact, then predicts the class and the instance mask M."],
-      ["Reason across rounds", "On the next input, the contrastive reasoning module compares it with the previous prediction and marks each pixel: no conflict, should be foreground, or should be background. This conflict map is fed back to the decoder."],
-      ["Refine the matte", "MRN takes the image and the mask. A transformer branch keeps the global picture, a CNN branch keeps local detail, and progressive fusion with refinement modules outputs the alpha matte."]
+      ["One shared space", "A text encoder turns text into text prompts. The visual sampler takes image-encoder features at the clicked, scribbled or boxed places as visual prompts. Both meet the image features in a joint image-text space."],
+      ["Decode the target", "The decoder lets prompts and image features interact. Class and mask embeddings go to the concept classifier and the mask predictor, which output class C and mask M."],
+      ["Refine the matte", "MRN takes the image ⊕ the predicted mask. A global branch of transformer blocks and a local branch of 2-stride conv layers are combined by feature assembling and progressive fusion; PRMs refine the result into the alpha matte."],
+      ["Reason across rounds", "On the next user input, the contrastive reasoning module compares it with the previous matte and feeds the conflicts back to the decoder."]
+    ]
+  },
+  pdata: {
+    title: "Data generation",
+    about: "Core idea: Stable Diffusion already generates realistic images, so the visual knowledge inside it can also produce the matte labels. Text-to-Image becomes Text-to-Data. Click a stage to jump to it.",
+    steps: [
+      ["Provide paired images and captions", "Start from real photos, each paired with a text description. 400 of them are labeled by hand with alpha mattes."],
+      ["Take intermediate results from the frozen diffusion model", "Each pair goes through the generation process of the frozen Stable Diffusion: the VAE encodes the photo, noise is added, and the U-Net runs one denoising step. From inside the U-Net we take its feature maps and text-image attention maps."],
+      ["Train the interpreter", "The interpreter learns to turn these intermediate results into each person’s alpha matte, supervised by the 400 hand-labeled photos. Stable Diffusion itself is not changed."],
+      ["Generate the image", "Given a generated prompt, Stable Diffusion denoises Gaussian noise and the VAE decoder outputs a realistic image. The same generation also outputs the U-Net’s attention maps and feature maps."],
+      ["Read out the mattes", "In the same generation, the feature and attention maps go to the trained interpreter, which returns one alpha matte per person. Nobody labels anything by hand."]
     ]
   }
 };
@@ -358,80 +469,223 @@ function setStep(k, text, keepTitle){
 }
 const detail = t => { $("huddetail").textContent = t; };
 
-/* ---------- 1. click to matte ---------- */
-// Each example: the photo, how many people have a matte, and a point inside each of them (fractions of width and height).
+/* ---------- 1. flexible inputs ---------- */
+// Each photo lists its people: m is the index of the saved DFIMat matte (null if the demo has none for that person),
+// b is a bounding box and pt a point inside them (fractions of width and height), k are words a text input can match.
+const POS = "#2fd47a", NEG = "#ff4b3e", BOXC = "#f5c33b";
 const EX = [
-  { id: "g", alt: "Four students in a school yard", pts: [[0.4688, 0.7075], [0.2125, 0.6415], [0.2, 0.2642], [0.825, 0.7075]] },
-  { id: "b", alt: "Five men standing close together in front of a dark wooden wall", pts: [[0.755, 0.2879]] },
-  { id: "k", alt: "Three boys on a playground", pts: [[0.735, 0.4737]] }
+  { id: "g", alt: "Four students in a school yard", people: [
+    { m: 0, pt: [0.4688, 0.7075], b: [0.363, 0.498, 0.616, 1], name: "the boy in the middle", k: ["middle", "center", "centre", "white", "boy", "teen", "jacket", "sitting", "between"] },
+    { m: 1, pt: [0.2125, 0.6415], b: [0.017, 0.388, 0.384, 1], name: "the boy with the scarf", k: ["left", "leftmost", "scarf", "thumb", "thumbs", "grey", "gray", "hoodie", "boy", "teen", "sitting"] },
+    { m: 2, pt: [0.2, 0.2642], b: [0.110, 0.014, 0.295, 0.606], name: "the tall boy at the back", k: ["back", "behind", "tall", "tallest", "standing", "floral", "hawaiian", "blond", "blonde", "boy", "teen", "top"] },
+    { m: 3, pt: [0.825, 0.7075], b: [0.720, 0.498, 0.980, 1], name: "the girl in red", k: ["right", "rightmost", "girl", "red", "long hair", "curly", "sitting"] }
+  ] },
+  { id: "b", alt: "Five men standing close together in front of a dark wooden wall", people: [
+    { m: null, b: [0, 0.40, 0.11, 1], name: "the bald man on the left edge", k: ["left", "leftmost", "bald", "sunglasses", "man", "edge"] },
+    { m: null, b: [0.10, 0.10, 0.35, 1], name: "the man second from the left", k: ["sunglasses", "man", "second", "short hair"] },
+    { m: null, b: [0.21, 0.13, 0.74, 1], name: "the man in the brown suit", k: ["middle", "center", "centre", "brown", "suit", "smoking", "cigarette", "tattoo", "tattoos", "tattooed", "front", "man"] },
+    { m: 0, pt: [0.755, 0.2879], b: [0.645, 0.158, 0.95, 1], name: "the man with longer hair", k: ["sunglasses", "long hair", "longer hair", "right", "pinstripe", "striped", "man"] },
+    { m: null, b: [0.92, 0.25, 1, 1], name: "the bearded man on the right edge", k: ["beard", "bearded", "rightmost", "edge", "man"] }
+  ] },
+  { id: "k", alt: "Three boys on a playground", people: [
+    { m: null, b: [0.12, 0.03, 0.45, 1], name: "the boy in the yellow hoodie", k: ["left", "yellow", "purple", "sun", "afro", "tall", "tallest", "hoodie", "boy", "kid"] },
+    { m: null, b: [0.39, 0.27, 0.64, 1], name: "the boy with the phone", k: ["middle", "center", "centre", "striped", "stripes", "phone", "small", "smallest", "shortest", "boy", "kid"] },
+    { m: 0, pt: [0.735, 0.4737], b: [0.606, 0.17, 0.927, 1], name: "the boy in the camo jacket", k: ["right", "camo", "camouflage", "hand", "mouth", "backpack", "jacket", "boy", "kid"] }
+  ] }
 ];
-let ex = 0, inst = 0, hit = [];
+// The tour: each scenario is a photo and a list of rounds; each round has its inputs and the person it selects.
+const SCEN = [
+  { ex: 0, name: "Box + scribble", rounds: [
+    { who: 3, in: [{ t: "box", b: [0.71, 0.49, 0.99, 0.995] }, { t: "scrib", pos: true, pts: [[0.80, 0.62], [0.815, 0.66], [0.84, 0.70], [0.83, 0.74], [0.82, 0.78], [0.84, 0.82], [0.86, 0.86]] }, { t: "scrib", pos: false, pts: [[0.732, 0.81], [0.745, 0.84], [0.758, 0.86], [0.775, 0.89], [0.79, 0.92], [0.806, 0.95], [0.82, 0.97], [0.83, 0.99]] }] }] },
+  { ex: 0, name: "Text + click", rounds: [
+    { who: 0, in: [{ t: "text", s: "the boy in the middle" }, { t: "click", pos: true, x: 0.4688, y: 0.7075 }] }] },
+  { ex: 0, name: "Text + box + scribble", rounds: [
+    { who: 1, in: [{ t: "text", s: "the boy with the scarf" }, { t: "box", b: [0.02, 0.38, 0.40, 0.99] }, { t: "scrib", pos: true, pts: [[0.17, 0.60], [0.19, 0.66], [0.21, 0.72], [0.20, 0.78], [0.22, 0.85]] }] }] },
+  { ex: 0, name: "All types at once", rounds: [
+    { who: 2, in: [{ t: "text", s: "the tall boy at the back" }, { t: "box", b: [0.10, 0.01, 0.31, 0.62] }, { t: "click", pos: true, x: 0.2, y: 0.2642 }, { t: "scrib", pos: true, pts: [[0.17, 0.34], [0.19, 0.39], [0.22, 0.43], [0.24, 0.48]] }, { t: "click", pos: false, x: 0.19, y: 0.78 }] }] },
+  { ex: 1, name: "Box + text + click", rounds: [
+    { who: 3, in: [{ t: "box", b: [0.635, 0.15, 0.96, 0.995] }, { t: "text", s: "the man with longer hair" }, { t: "click", pos: true, x: 0.755, y: 0.2879 }] }] },
+  { ex: 2, name: "Text + scribble", rounds: [
+    { who: 2, in: [{ t: "text", s: "the boy in the camo jacket" }, { t: "scrib", pos: true, pts: [[0.71, 0.30], [0.73, 0.38], [0.74, 0.45], [0.72, 0.53], [0.70, 0.60], [0.73, 0.70], [0.76, 0.80]] }] }] },
+  { ex: 2, name: "Box + negative click", rounds: [
+    { who: 2, in: [{ t: "box", b: [0.596, 0.16, 0.937, 0.995] }, { t: "click", pos: false, x: 0.55, y: 0.62 }] }] }
+];
+let sc = 0, paused = false;
+let ex = 0, hit = [], rounds = [], pend = [], cur = null, last = null, busy = false;
+let loc = [], cfs = [];   // dashed boxes from the last localization, conflict marks from the last round
+const P = () => EX[ex].people;
+
 function buildMat(){
-  $("thumbs").innerHTML = "";
-  EX.forEach((e, i) => {
-    const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-pressed", i === ex); b.setAttribute("aria-label", "Example " + (i + 1));
-    b.innerHTML = '<img alt="" src="img/n' + e.id + '_t.webp">'; b.addEventListener("click", () => { ex = i; start(); }); $("thumbs").appendChild(b);
-  });
-  $("dots").innerHTML = "";
-  EX[ex].pts.forEach((pt, i) => {
-    const d = document.createElement("button"); d.type = "button"; d.className = "dot"; d.style.left = pt[0] * 100 + "%"; d.style.top = pt[1] * 100 + "%";
-    d.setAttribute("aria-label", "Select person " + (i + 1)); d.addEventListener("click", ev => { ev.stopPropagation(); pick(i, pt); }); $("dots").appendChild(d);
+  $("presets").innerHTML = "";
+  SCEN.forEach((c, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "pre"; b.setAttribute("aria-pressed", i === sc);
+    b.innerHTML = '<img alt="" src="img/n' + EX[c.ex].id + '_t.webp">'; b.append(c.name);
+    b.addEventListener("click", () => { sc = i; playMat(); }); $("presets").appendChild(b);
   });
 }
-// Small copies of the mattes, used to tell which person a click landed on.
+// Small copies of the mattes, used to tell which person a point lands on.
 function loadHit(){
-  const e = EX[ex], mine = ex; hit = [];
-  e.pts.forEach((_, i) => { const im = new Image(); im.onload = () => {
+  const e = EX[ex], mine = ex; hit = []; const all = [];
+  e.people.forEach(p => { if (p.m === null) return; const im = new Image(); all.push(new Promise(r => { im.onload = im.onerror = r; })); im.onload = () => {
     if (mine !== ex) return;
     const c = document.createElement("canvas"); c.width = 150; c.height = 100; const g = c.getContext("2d"); g.drawImage(im, 0, 0, 150, 100);
-    try { hit[i] = g.getImageData(0, 0, 150, 100).data; } catch (err) { hit[i] = null; }
-  }; im.src = "img/n" + e.id + "_m" + i + ".webp"; });
+    try { hit[p.m] = g.getImageData(0, 0, 150, 100).data; } catch (err) { hit[p.m] = null; }
+  }; im.src = "img/n" + e.id + "_m" + p.m + ".webp"; });
+  return Promise.race([Promise.all(all), new Promise(r => setTimeout(r, 3000))]);
 }
-function whoAt(fx, fy){
-  const x = clamp(Math.floor(fx * 150), 0, 149), y = clamp(Math.floor(fy * 100), 0, 99); let best = -1, bv = 110;
-  hit.forEach((d, i) => { if (d && d[(y * 150 + x) * 4] > bv) { bv = d[(y * 150 + x) * 4]; best = i; } });
+const inB = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+// Which person is at this point: a saved matte first, then the smallest box of a person without one.
+function owner(x, y){
+  const px = clamp(Math.floor(x * 150), 0, 149), py = clamp(Math.floor(y * 100), 0, 99);
+  let best = -1, bv = 110;
+  P().forEach((p, i) => { if (p.m === null) return; const d = hit[p.m];
+    const v = d ? d[(py * 150 + px) * 4] : (inB(p.b, x, y) ? 255 : 0); if (v > bv) { bv = v; best = i; } });
+  if (best >= 0) return best;
+  let area = 9;
+  P().forEach((p, i) => { if (p.m === null && inB(p.b, x, y)) { const a = (p.b[2] - p.b[0]) * (p.b[3] - p.b[1]); if (a < area) { area = a; best = i; } } });
   return best;
 }
-function setInst(i){ inst = i; const e = EX[ex]; $("hl").src = "img/n" + e.id + "_h" + i + ".webp"; $("matte").src = "img/n" + e.id + "_m" + i + ".webp"; }
-function placeRing(pt){ $("ring").style.left = pt[0] * 100 + "%"; $("ring").style.top = pt[1] * 100 + "%"; $("mark").style.left = pt[0] * 100 + "%"; $("mark").style.top = pt[1] * 100 + "%"; }
-function showFinal(){
-  $("matte").className = "now"; $("hl").classList.add("on"); $("cursor").classList.remove("on"); $("mark").classList.add("on"); $("dots").classList.add("on");
-  setStep(3, EX[ex].pts.length > 1 ? "click another person" : "one matte for this photo");
+function iou(a, b){
+  const w = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), h = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const i = w * h, u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i; return u > 0 ? i / u : 0;
 }
-// The reveal after a click: ring, highlighted instance, then the matte wipes in.
-async function reveal(i, pt, my){
-  const ring = $("ring");
-  $("hl").classList.remove("on"); $("matte").className = ""; $("scanl").classList.remove("go"); ring.classList.remove("go"); $("dots").classList.remove("on");
-  setInst(i); placeRing(pt); $("mark").classList.add("on"); void ring.offsetWidth; ring.classList.add("go");
-  setStep(0, "a single click"); await sleep(900, my);
-  setStep(1, "which person was meant?"); $("hl").classList.add("on"); await sleep(1700, my);
-  setStep(2, "soft alpha matte"); $("cursor").classList.remove("on"); $("scanl").classList.add("go"); $("matte").classList.add("on"); await sleep(1900, my);
-  showFinal();
+const norm = s => " " + s.toLowerCase().replace(/[^a-z]+/g, " ").trim() + " ";
+// Score every person against all inputs so far, then pick one, several (ambiguous) or none.
+function decide(all){
+  const s = P().map(() => 0); let textMiss = false;
+  for (const inp of all) {
+    if (inp.t === "click") { const o = owner(inp.x, inp.y); if (o >= 0) s[o] += inp.pos ? 3 : -6; }
+    else if (inp.t === "scrib") {
+      const c = P().map(() => 0); inp.pts.forEach(p => { const o = owner(p[0], p[1]); if (o >= 0) c[o]++; });
+      c.forEach((n, i) => { const f = n / inp.pts.length; if (inp.pos) s[i] += 4 * f; else if (f > 0.2) s[i] -= 6; });
+    }
+    else if (inp.t === "box") P().forEach((p, i) => { s[i] += 5 * iou(inp.b, p.b); });
+    else if (inp.t === "text") {
+      const t = norm(inp.s), hits = {};
+      P().forEach((p, i) => p.k.forEach(k => { if (t.includes(" " + k + " ")) (hits[k] = hits[k] || []).push(i); }));
+      const ks = Object.keys(hits); if (!ks.length) textMiss = true;
+      ks.forEach(k => hits[k].forEach(i => { s[i] += 2 / hits[k].length; }));
+    }
+  }
+  const order = s.map((v, i) => [v, i]).filter(a => a[0] > 0.3).sort((a, b) => b[0] - a[0]);
+  if (!order.length) return { kind: "none", textMiss };
+  const close = order.filter(a => order[0][0] - a[0] < 0.6);
+  if (close.length > 1) return { kind: "amb", who: close.map(a => a[1]), textMiss };
+  return { kind: "one", who: order[0][1], textMiss };
 }
-async function pick(i, pt){ const my = ++run; try { await reveal(i, pt, my); } catch (err) { if (!(err instanceof Cancel)) throw err; } }
-$("paneimg").addEventListener("click", ev => {
-  const r = $("paneimg").getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height, i = whoAt(fx, fy);
-  if (i < 0) { $("huddetail").textContent = "no matte was supplied for that spot"; return; }
-  pick(i, [fx, fy]);
-});
+// Conflicts between this round's inputs and the last prediction: the conflict map of the contrastive reasoning module.
+function conflicts(inputs, prev){
+  const out = [];
+  inputs.forEach(inp => {
+    if (inp.t === "click") { const o = owner(inp.x, inp.y); if (inp.pos && o !== prev) out.push([inp.x, inp.y, 1]); if (!inp.pos && o === prev) out.push([inp.x, inp.y, 0]); }
+    else if (inp.t === "scrib") { const m = inp.pts[Math.floor(inp.pts.length / 2)], o = owner(m[0], m[1]); if (inp.pos && o !== prev) out.push([m[0], m[1], 1]); if (!inp.pos && o === prev) out.push([m[0], m[1], 0]); }
+    else if (inp.t === "box" && (prev === null || iou(inp.b, P()[prev].b) < 0.3)) out.push([(inp.b[0] + inp.b[2]) / 2, (inp.b[1] + inp.b[3]) / 2, 1]);
+  });
+  return out;
+}
+const NAMES = { click: ["click", "clicks"], scrib: ["scribble", "scribbles"], box: ["box", "boxes"], text: ["text", "texts"] };
+function describe(list){
+  const n = {}; list.forEach(i => { const k = i.t + (i.t === "click" || i.t === "scrib" ? (i.pos ? "" : "-") : ""); n[k] = (n[k] || 0) + 1; });
+  return Object.entries(n).map(([k, c]) => { const neg = k.endsWith("-"), base = NAMES[neg ? k.slice(0, -1) : k]; return (c > 1 ? c + " " : "") + (neg ? "negative " : "") + base[c > 1 ? 1 : 0]; }).join(" + ");
+}
+const SAD = { scrib: ["Scribble", 23.86], click: ["Click", 28.01], box: ["Box", 46.29], text: ["Text", 50.32] };
+function quality(){
+  const all = [...rounds.flat(), ...pend], T = new Set(all.map(i => i.t)), local = T.has("click") || T.has("scrib");
+  if (!all.length) return "";
+  if (T.size > 1 && local) return "Mixed input types · SAD 22.89 in the paper, its best setting";
+  if (T.size > 1) return "Box and text are coarse · add a click or scribble to refine edges";
+  const [nm, v] = SAD[[...T][0]];
+  return nm + " only · SAD " + v.toFixed(2) + " in the paper" + (local ? "" : " · add a scribble to refine edges");
+}
+function draw(){
+  const o = [], X = v => (v * 150).toFixed(2), Y = v => (v * 100).toFixed(2), NS = ' vector-effect="non-scaling-stroke"';
+  P().forEach(p => { if (p.pt) o.push('<circle cx="' + X(p.pt[0]) + '" cy="' + Y(p.pt[1]) + '" r="' + (rounds.length || pend.length ? 1.3 : 2.4) + '" fill="rgba(255,255,255,.3)" stroke="#fff" stroke-width="2"' + NS + '/>'); });
+  loc.forEach(l => { const r = '<rect x="' + X(l.b[0] + 0.004) + '" y="' + Y(l.b[1] + 0.006) + '" width="' + X(l.b[2] - l.b[0] - 0.008) + '" height="' + Y(l.b[3] - l.b[1] - 0.012) + '" fill="rgba(255,255,255,.08)" ';
+    o.push(r + 'stroke="#fff" stroke-width="5"' + NS + '/>', r + 'stroke="' + l.c + '" stroke-width="3" stroke-dasharray="8 5"' + NS + '/>'); });
+  const one = (inp, cls) => {
+    if (inp.t === "click") return '<circle class="' + cls + '" cx="' + X(inp.x) + '" cy="' + Y(inp.y) + '" r="1.7" fill="' + (inp.pos ? POS : NEG) + '" stroke="#fff" stroke-width="2"' + NS + '/>';
+    if (inp.t === "scrib") { const pts = inp.pts.map(p => X(p[0]) + "," + Y(p[1])).join(" ");
+      return '<g class="' + cls + '"><polyline points="' + pts + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"' + NS + '/><polyline points="' + pts + '" fill="none" stroke="' + (inp.pos ? POS : NEG) + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"' + NS + '/></g>'; }
+    if (inp.t === "box") { const b = inp.b; return '<rect class="' + cls + '" x="' + X(b[0]) + '" y="' + Y(b[1]) + '" width="' + X(b[2] - b[0]) + '" height="' + Y(b[3] - b[1]) + '" fill="rgba(245,195,59,.10)" stroke="' + BOXC + '" stroke-width="2.5" stroke-dasharray="6 4"' + NS + '/>'; }
+    return "";
+  };
+  rounds.flat().forEach(i => o.push(one(i, "old"))); pend.forEach(i => o.push(one(i, ""))); if (cur) o.push(one(cur, ""));
+  cfs.forEach(c => o.push('<circle class="cf" cx="' + X(c[0]) + '" cy="' + Y(c[1]) + '" r="5" fill="none" stroke="' + (c[2] ? POS : NEG) + '" stroke-width="3"' + NS + '/>'));
+  $("ov").innerHTML = o.join("");
+  const tc = $("tchip"); tc.innerHTML = "";
+  [...rounds.flat().map(i => [i, "old"]), ...pend.map(i => [i, ""])].forEach(([i, c]) => { if (i.t !== "text") return; const s = document.createElement("span"); s.className = c; s.textContent = "“" + i.s + "”"; tc.appendChild(s); });
+  // status line
+  const h = $("hist"); h.innerHTML = "";
+  // One chip per input kind, coloured like the marks on the photo.
+  const inputs = [...rounds.flat(), ...pend], b0 = document.createElement("b"); b0.textContent = "Inputs"; h.appendChild(b0);
+  if (!inputs.length) { const e = document.createElement("span"); e.className = "none"; e.textContent = "…"; h.appendChild(e); }
+  const seen = {};
+  inputs.forEach(i => { const k = i.t + (i.pos === false ? "-" : ""); seen[k] = (seen[k] || 0) + 1; });
+  const COL = { "click": POS, "click-": NEG, "scrib": POS, "scrib-": NEG, "box": BOXC, "text": "#7fb0f7" };
+  Object.entries(seen).forEach(([k, n]) => {
+    const c = document.createElement("span"); c.className = "ic"; c.style.setProperty("--c", COL[k]);
+    const neg = k.endsWith("-"), base = NAMES[neg ? k.slice(0, -1) : k];
+    c.textContent = (n > 1 ? n + " " : "") + (neg ? "negative " : "") + base[n > 1 ? 1 : 0]; h.appendChild(c);
+  });
+  
+  $("qual").textContent = quality();
+}
+function clearOut(){ $("hl").classList.remove("on"); $("matte").className = ""; $("scanl").classList.remove("go"); $("msg").textContent = ""; loc = []; cfs = []; }
+function resetMat(){ rounds = []; pend = []; cur = null; last = null; busy = false; clearOut(); $("mlab").textContent = "DFIMat matte"; draw(); }
+// One round: localize with ISCN, reason about conflicts (round 2 on), refine with MRN.
+async function runRound(my, who){
+  const r = rounds.length + 1, now = pend, prev = last;
+  rounds.push(now); pend = []; busy = true; clearOut(); draw();
+  const res = { kind: "one", who }, fast = reduced ? 0.15 : 1;
+  setStep(0, describe(now)); await sleep(700 * fast, my);
+  if (r > 1) {
+    cfs = conflicts(now, prev); draw();
+    const f = cfs.filter(c => c[2]).length, b = cfs.length - f;
+    setStep(1, cfs.length ? "conflict map: " + [f ? f + " should be foreground" : "", b ? b + " should be background" : ""].filter(Boolean).join(" · ") : "no conflict with the last prediction");
+    await sleep(1700 * fast, my);
+  }
+  setStep(2, res.kind === "one" ? P()[res.who].name : res.kind === "amb" ? "more than one person fits" : "no person found");
+  if (res.kind === "one") {
+    const p = P()[res.who];
+    if (p.m !== null) { $("hl").src = "img/n" + EX[ex].id + "_h" + p.m + ".webp"; $("hl").classList.add("on"); }
+    else { loc = [{ b: p.b, c: "#0f8a6d" }]; }
+  } else if (res.kind === "amb") loc = res.who.map(i => ({ b: P()[i].b, c: BOXC }));
+  draw(); await sleep(1300 * fast, my);
+  last = res.kind === "one" ? res.who : null;
+  const miss = "";
+  if (res.kind === "one" && P()[res.who].m !== null) {
+    setStep(3, "soft alpha matte"); $("mlab").textContent = "DFIMat matte";
+    $("matte").src = "img/n" + EX[ex].id + "_m" + P()[res.who].m + ".webp"; void $("matte").offsetWidth;
+    $("scanl").classList.add("go"); $("matte").classList.add("on"); await sleep(1500 * fast, my);
+  } else if (res.kind === "one") {
+    setStep(3, P()[res.who].name); $("msg").textContent = "Your inputs point to " + P()[res.who].name + ". This page has no saved matte for that person; the white dots mark the people it has one for." + miss;
+  } else if (res.kind === "amb") {
+    setStep(3, "ambiguous"); $("msg").textContent = "These inputs fit " + res.who.map(i => P()[i].name).join(" and ") + ". Add another input, such as a click or a box, in the next round." + miss;
+  } else {
+    setStep(3, "no person found"); $("msg").textContent = "No person matches these inputs yet. Click on a person, draw a box around them or describe them in text." + miss;
+  }
+  busy = false; draw();
+}
+// The tour: draw each round's inputs, run the round, then move on to the next scenario.
 async function playMat(){
-  const my = ++run, e = EX[ex]; buildMat(); loadHit();
-  $("src").src = "img/n" + e.id + ".webp"; $("src").alt = e.alt; setInst(0);
-  const cur = $("cursor"), pt = e.pts[0];
-  $("hl").classList.remove("on"); $("matte").className = ""; $("ring").classList.remove("go"); $("scanl").classList.remove("go"); $("mark").classList.remove("on"); $("dots").classList.remove("on");
-  placeRing(pt);
-  if (reduced) { showFinal(); $("steps").classList.add("open"); return; }
+  const my = ++run, c = SCEN[sc]; ex = c.ex; const e = EX[ex];
+  buildMat(); $("src").src = "img/n" + e.id + ".webp"; $("src").alt = e.alt; resetMat(); setStep(0, c.name);
+  const fast = reduced ? 0.1 : 1;
+  const wait = async ms => { await sleep(ms, my); while (paused) await sleep(150, my); };
   try {
-    setStep(0, "a single click");
-    const from = [clamp(pt[0] - 0.38, 0.04, 1), 0.94];
-    cur.style.left = from[0] * 100 + "%"; cur.style.top = from[1] * 100 + "%"; cur.classList.remove("down");
-    await sleep(600, my); cur.classList.add("on");
-    const t0 = performance.now();
-    for (;;) { const k = clamp((performance.now() - t0) / 1300, 0, 1), q = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2; cur.style.left = (from[0] + (pt[0] - from[0]) * q) * 100 + "%"; cur.style.top = (from[1] + (pt[1] - from[1]) * q) * 100 + "%"; if (k >= 1) break; await sleep(16, my); }
-    await sleep(250, my); cur.classList.add("down"); await sleep(220, my); cur.classList.remove("down");
-    await reveal(0, pt, my);
+    await loadHit(); await wait(400 * fast);
+    for (const rd of c.rounds) {
+      for (const inp of rd.in) {
+        if (inp.t === "scrib") { cur = { t: "scrib", pos: inp.pos, pts: [] }; for (const p of inp.pts) { cur.pts.push(p); draw(); await wait(90 * fast); } cur = null; }
+        pend.push(JSON.parse(JSON.stringify(inp))); setStep(0, describe(pend)); draw(); await wait(800 * fast);
+      }
+      await runRound(my, rd.who); await wait(1300 * fast);
+    }
+    await wait(2200 * fast);
+    sc = (sc + 1) % SCEN.length; playMat();
   } catch (err) { if (!(err instanceof Cancel)) throw err; }
 }
+$("pausem").addEventListener("click", () => { paused = !paused; $("pausem").textContent = paused ? "Play" : "Pause"; });
 
 /* ---------- 2 and 3. charts and galleries ---------- */
 function barChart(c){
@@ -479,135 +733,307 @@ const pon = (sel, on = true) => pq(sel).forEach(e => e.classList.toggle("on", on
 const pcls = (sel, c, on = true) => pq(sel).forEach(e => e.classList.toggle(c, on));
 let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
 function pipeSVG(){
-  const o = [];
-  const ar = (cls, d, dash) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"' + (dash ? ' style="stroke-dasharray:4 4"' : "") + '/>';
-  const box = (cls, x, y, w, h, t1, t2) => '<rect class="box ' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9"/>' +
-    (t2 ? '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 - 3) + '" text-anchor="middle">' + t1 + '</text><text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 14) + '" text-anchor="middle">' + t2 + '</text>'
-        : '<text class="lbl" x="' + (x + w/2) + '" y="' + (y + h/2 + 5) + '" text-anchor="middle">' + t1 + '</text>');
-  const chip = (cls, kind, x, y, w, t) => '<g class="pv pop2 ' + cls + '"><rect class="' + kind + '" x="' + x + '" y="' + y + '" width="' + w + '" height="26" rx="5"/><text class="tt" x="' + (x + w/2) + '" y="' + (y + 17) + '" text-anchor="middle">' + t + '</text></g>';
-  const img = (cls, href, x, y, w, h, stroke) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid slice"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" style="fill:none;stroke-width:1.5;stroke:' + (stroke || "var(--line)") + '"/></g>';
-  o.push('<svg viewBox="0 0 1000 560" role="img" aria-label="Animated diagram of the DFIMat pipeline"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
-  o.push('<text class="zt" x="30" y="22">ISCN · interactive semantic capture network</text><text class="zt" x="636" y="22">MRN · matting refinement network</text><path d="M612,10 V548" style="stroke:var(--arrow);stroke-dasharray:6 4;stroke-width:1.5"/>');
-  // inputs
-  o.push(chip("in", "tl2", 36, 508, 110, "text") + img("in", "img/ng.webp", 186, 492, 86, 56) + chip("in", "tw", 312, 508, 58, "click") + chip("in", "tw", 378, 508, 74, "scribble") + chip("in", "tw", 460, 508, 50, "box"));
-  // encoders
-  o.push(ar("a-enc", "M91,506 V470") + ar("a-enc", "M229,490 V470") + ar("a-enc", "M341,506 L390,470") + ar("a-enc", "M415,506 V470") + ar("a-enc", "M485,506 L440,470"));
-  o.push(box("enc", 30, 424, 122, 44, "Text encoder") + box("enc", 168, 424, 122, 44, "Image encoder") + box("enc", 340, 424, 150, 44, "Visual sampler") + ar("a-vs", "M292,446 H336"));
-  // joint space
-  o.push(ar("a-sp", "M91,422 V392") + ar("a-sp", "M229,422 V392") + ar("a-sp", "M415,422 V392"));
-  o.push('<rect class="box space" x="30" y="326" width="460" height="64" rx="12"/><text class="lbl" x="260" y="349" text-anchor="middle">Joint image-text space</text>');
-  o.push(chip("pr", "tl2", 52, 356, 122, "text prompts Pₜ") + chip("pr", "tm", 196, 356, 128, "image feature Fᵥ") + chip("pr", "tw", 346, 356, 124, "visual prompts Pᵥ"));
-  // decoder + heads
-  o.push(ar("a-dec", "M260,324 V296") + box("dec", 30, 250, 460, 44, "Decoder · object, text and visual queries"));
-  o.push(ar("a-hd", "M130,248 V214") + ar("a-hd", "M370,248 V214") + box("hd", 60, 168, 140, 44, "Class C") + box("hd", 300, 168, 140, 44, "Mask M"));
-  o.push(ar("a-m", "M370,166 V132") + img("mask", "img/p_mask.webp", 318, 54, 104, 70, "var(--acc)") + '<text class="pv mask" x="370" y="46" text-anchor="middle">model prediction</text>');
-  // contrastive reasoning
-  o.push(box("crm", 510, 250, 92, 140, "Contrastive", "reasoning"));
-  o.push(ar("a-c1", "M424,90 H556 V246", 1) + ar("a-c2", "M556,506 V394", 1) + ar("a-c3", "M508,272 H494", 1));
-  o.push(chip("nx", "tw", 520, 508, 72, "round 2"));
-  o.push('<g class="pv cf"><rect x="518" y="398" width="76" height="14" rx="3" style="fill:var(--field);stroke:var(--line)"/><rect x="544" y="398" width="16" height="14" style="fill:var(--acc)"/><rect x="568" y="398" width="12" height="14" style="fill:var(--click)"/><text x="556" y="426" text-anchor="middle" style="font-size:10px">conflict map</text></g>');
-  // MRN
-  o.push(img("mi", "img/ng.webp", 650, 54, 104, 70) + img("mi", "img/p_mask.webp", 800, 54, 104, 70, "var(--acc)") + '<g class="pv mi"><circle class="box" cx="777" cy="89" r="10"/><path d="M771,89 H783 M777,83 V95" style="stroke:var(--text);stroke-width:1.5"/></g>');
-  o.push(ar("a-pass", "M424,72 H490 V34 H852 V50"));
-  o.push(ar("a-br", "M720,128 V166") + ar("a-br", "M852,128 V166"));
-  o.push(box("gb", 640, 170, 160, 100, "Global branch", "transformer") + box("lb", 820, 170, 150, 100, "Local branch", "CNN"));
-  o.push(ar("a-fu", "M720,272 V306") + ar("a-fu", "M895,272 V306") + box("fu", 640, 310, 330, 48, "Progressive fusion · coarse to fine"));
-  o.push(ar("a-prm", "M720,360 V392") + box("prm", 640, 396, 160, 44, "Refinement, PRM"));
-  o.push(ar("a-out", "M802,418 H838") + img("out", "img/ng_m0.webp", 842, 384, 128, 86, "var(--acc)") + '<text class="pv out" x="906" y="490" text-anchor="middle">alpha matte</text>');
+  // Redrawn after Fig. 2 of the paper (the DFIMat framework). Numbers are positions in that figure.
+  const K = 0.538, X = v => +((v - 222) * K + 8).toFixed(1), Y = v => +((v - 12) * K).toFixed(1), S = v => +(v * K).toFixed(1), o = [];
+  const P = pts => pts.map(q => X(q[0]) + "," + Y(q[1])).join(" ");
+  const ar = (cls, pts, dash) => '<path class="ar ' + cls + (dash ? ' dsh' : '') + '" d="M' + P(pts).replace(/ /g, " L") + '" marker-end="url(#ah)"/>';
+  const ln = (cls, pts) => '<path class="ar ' + cls + '" d="M' + P(pts).replace(/ /g, " L") + '"/>';
+  const rect = (cls, x0, y0, x1, y1, rx) => '<rect class="' + cls + '" x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" rx="' + (rx === undefined ? 4 : rx) + '"/>';
+  const tx = (cls, x, y, t, anc) => '<text class="' + cls + '" x="' + X(x) + '" y="' + (Y(y) + 4) + '" text-anchor="' + (anc || "middle") + '">' + t + '</text>';
+  const box = (cls, x0, y0, x1, y1, t, t2) => rect("box " + cls, x0, y0, x1, y1, 5) + (t2 ? tx("fb", (x0 + x1) / 2, (y0 + y1) / 2 - 11, t) + tx("fb", (x0 + x1) / 2, (y0 + y1) / 2 + 11, t2) : tx("fb", (x0 + x1) / 2, (y0 + y1) / 2, t));
+  const im = (cls, href, x0, y0, x1, y1, frame) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" preserveAspectRatio="xMidYMid slice"/>' + (frame === false ? "" : '<rect x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" style="fill:none;stroke:var(--line);stroke-width:1"/>') + '</g>';
+  const sq = (cls, x, y) => '<rect class="' + cls + '" x="' + X(x) + '" y="' + Y(y) + '" width="' + S(20) + '" height="' + S(20) + '"/>';
+  // Each module sits in its own hidden group and is shown only when the walkthrough reaches it.
+  const W = (cls, html) => '<g class="pv ' + cls + '">' + html + '</g>';
+  const cube = (cls, x0, y0, x1, y1) => { const d = (y1 - y0) * .42; return '<g class="cube ' + cls + '"><polygon class="ct" points="' + P([[x0, y0 + d], [x0 + d * 1.6, y0], [x1, y0], [x1 - d * 1.6, y0 + d]]) + '"/><polygon class="cs" points="' + P([[x1 - d * 1.6, y0 + d], [x1, y0], [x1, y1 - d], [x1 - d * 1.6, y1]]) + '"/><rect class="cf2" x="' + X(x0) + '" y="' + Y(y0 + d) + '" width="' + S(x1 - d * 1.6 - x0) + '" height="' + S(y1 - y0 - d) + '"/></g>'; };
+  o.push('<svg viewBox="0 0 1000 400" role="img" aria-label="Animated diagram of the DFIMat framework, after Figure 2 of the paper"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+
+  /* a) ISCN: inputs */
+  // The encoder row and the inputs below it sit G lower than in the paper, to open up the gap under the joint space.
+  const G = 13;  // makes the gap 35, the same as between the joint space and the decoder
+  o.push('<g class="pv in-img">' + tx("fb", 575, 633 + G, "Image") + '</g><g class="pv in-ann">' + tx("fc", 328, 569 + G, "“The right Woman”") + tx("fb", 327, 607 + G, "Text") + tx("fb", 752, 633 + G, "Click") + tx("fb", 863, 633 + G, "Scribble") + tx("fb", 975, 633 + G, "Box") + '</g>');
+  o.push(im("in-img", "img/fw_img.webp", 525, 543 + G, 630, 612 + G, false) + im("in-ann", "img/fw_click.webp", 699, 543 + G, 803, 613 + G) + im("in-ann", "img/fw_scrib.webp", 811, 543 + G, 915, 613 + G) + im("in-ann", "img/fw_box.webp", 924, 543 + G, 1028, 613 + G));
+  /* encoders */
+  o.push(W("w-enc", ar("a-enc", [[330, 548 + G], [330, 518 + G]]) + ar("a-enc", [[577, 541 + G], [577, 518 + G]]) + ar("a-enc", [[752, 541 + G], [795, 517 + G]]) + ar("a-enc", [[863, 541 + G], [863, 518 + G]]) + ar("a-enc", [[975, 541 + G], [930, 517 + G]])));
+  o.push(W("w-enc", box("enc f-te", 249, 469 + G, 438, 514 + G, "Text Encoder") + box("enc f-ie", 485, 469 + G, 673, 514 + G, "Image Encoder") + box("enc f-vs", 769, 469 + G, 957, 514 + G, "Visual Sampler")) + W("w-vs", ar("a-vs", [[675, 491 + G], [765, 491 + G]])));
+  /* joint space */
+  o.push(W("w-sp", ar("a-sp", [[330, 467 + G], [330, 450]]) + ar("a-sp", [[577, 467 + G], [577, 450]]) + ar("a-sp", [[863, 467 + G], [863, 450]])));
+  o.push(W("w-sp", rect("box space", 235, 345, 950, 447, 12) + tx("fh", 583, 369, "Joint Image-Text Representation Space")));
+  o.push('<g class="pv pop2 pr">' + sq("k-te", 266, 402) + tx("fc", 306, 412, 'Text Prompt P<tspan dy="3" font-size="8">t</tspan>', "start") + '</g><g class="pv pop2 pr">' + sq("k-ie", 486, 402) + tx("fc", 529, 412, 'Image Feature F<tspan dy="3" font-size="8">v</tspan>', "start") + '</g><g class="pv pop2 pr">' + sq("k-vs", 722, 402) + tx("fc", 760, 412, 'Visual Prompt P<tspan dy="3" font-size="8">v</tspan>', "start") + '</g>');
+  /* decoder and heads */
+  o.push(W("w-dec", ar("a-dec", [[577, 343], [577, 313]]) + rect("box dec f-dec", 235, 256, 945, 310, 6) + tx("fh", 590, 283, "Decoder")));
+  o.push(W("w-emb", ln("a-emb", [[357, 254], [357, 238]]) + ln("a-emb", [[773, 254], [773, 238]])));
+  o.push('<g class="pv emb">' + rect("box", 248, 188, 508, 236, 0) + tx("fc", 260, 212, 'Class Embedding O<tspan dy="3" font-size="8">c</tspan>', "start") + sq("k-cc", 472, 202) + rect("box", 651, 188, 911, 236, 0) + tx("fc", 662, 212, 'Mask Embedding O<tspan dy="3" font-size="8">m</tspan>', "start") + sq("k-mp", 874, 202) + '</g>');
+  o.push(W("w-hd", ar("a-hd", [[357, 187], [357, 169]]) + ar("a-hd", [[773, 187], [773, 169]])));
+  o.push(W("w-hd", box("hd f-cc", 266, 108, 480, 166, "ConceptClassifier") + box("hd f-mp", 680, 108, 869, 166, "MaskPredictor")));
+  o.push(W("w-cls", ar("a-cls", [[482, 138], [507, 138]]) + rect("box", 510, 118, 608, 158, 0) + tx("fc", 559, 138, "Class C") + ar("a-cls", [[871, 141], [888, 141]]) + rect("box", 890, 122, 995, 160, 0) + tx("fc", 942, 141, "Mask M")));
+  o.push(W("w-m", ar("a-m", [[997, 138], [1025, 138]]) + im("mask", "img/fw_pred.webp", 1028, 88, 1180, 188) + '<g class="pv mask">' + tx("fb", 1104, 70, "Model prediction") + '</g>'));
+  /* contrastive reasoning */
+  o.push(W("w-crm", rect("box crm f-crm", 1003, 268, 1225, 373, 10) + tx("fh", 1114, 288, "Contrastive") + tx("fh", 1114, 321, "Reasoning") + tx("fh", 1114, 354, "Module")));
+  // The previous matte goes back to the contrastive reasoning module (not in the paper figure, which links the model prediction instead).
+  o.push(W("w-c1", ar("a-c1", [[1879, 150], [1700, 150], [1700, 26], [1198, 26], [1198, 264]], 1)) + W("w-nx", ar("a-c2", [[1110, 436], [1110, 377]], 1)));
+  o.push(im("nx", "img/fw_next.webp", 1038, 436, 1232, 584, false) + '<g class="pv nx">' + tx("fb", 1125, 600, "Next round") + tx("fb", 1125, 626, "user input") + '</g>');
+  o.push(W("w-c3", ar("a-c3", [[1000, 307], [950, 280]], 1) + ar("a-c3", [[1000, 343], [954, 364]], 1) + '<g class="pv cf">' + sq("k-ie", 968, 259) + sq("k-ie", 968, 367) + '</g>'));
+  o.push(W("w-sep", '<path d="M' + X(1251) + ',' + Y(78) + ' V' + Y(645 + G) + '" style="stroke:var(--muted);stroke-dasharray:7 5;stroke-width:2.5;opacity:.6"/>'));
+
+  /* b) MRN */
+  o.push(W("w-pass", ln("a-pass", [[1182, 137], [1216, 137], [1216, 58], [1576, 58]]) + ar("a-pass", [[1576, 58], [1576, 97]])));
+  o.push(W("w-mrn", rect("box", 1283, 83, 1662, 197, 12) + im("mi", "img/fw_mimg.webp", 1296, 100, 1437, 188) + im("mi", "img/fw_mmask.webp", 1505, 100, 1646, 188)));
+  o.push(W("w-mrn", '<g><circle class="box" cx="' + X(1471) + '" cy="' + Y(145) + '" r="6"/><path d="M' + (X(1471) - 4) + ',' + Y(145) + ' h8 m-4,-4 v8" style="stroke:var(--text);stroke-width:1.1"/></g>' + ar("a-mi", [[1440, 145], [1460, 145]]) + ar("a-mi", [[1502, 145], [1482, 145]])));
+  o.push(W("w-br", ln("a-br", [[1471, 156], [1471, 225]]) + ln("a-br", [[1363, 225], [1584, 225]]) + ar("a-br", [[1363, 225], [1363, 262]]) + ar("a-br", [[1584, 225], [1584, 252]])));
+  // global branch: transformer blocks
+  o.push(W("w-gb", cube("gb cy", 1290, 252, 1452, 302) + cube("gb cy", 1311, 336, 1432, 370) + cube("gb cy", 1325, 397, 1417, 421) + cube("gb cy", 1337, 452, 1405, 470)));
+  o.push(W("w-gb", ar("a-g", [[1363, 304], [1363, 334]]) + ar("a-g", [[1363, 372], [1363, 395]]) + ar("a-g", [[1363, 423], [1363, 450]])));
+  // local branch: 2-stride conv layers
+  o.push(W("w-lb", cube("lb cg", 1496, 240, 1680, 295) + cube("lb cg", 1505, 322, 1669, 370) + cube("lb cg", 1517, 397, 1658, 435)));
+  o.push(W("w-lb", ar("a-l", [[1584, 297], [1584, 320]]) + ar("a-l", [[1584, 372], [1584, 395]])));
+  // progressive fusion: 1-stride conv layers
+  o.push(W("w-fu", cube("fu cp", 1722, 238, 1906, 295) + cube("fu cp", 1732, 326, 1896, 375) + cube("fu cp", 1744, 407, 1874, 445) + cube("fu cp", 1766, 474, 1846, 497) + cube("fu cp", 1773, 523, 1842, 543)));
+  o.push(W("w-fa", box("fa f-fa", 1516, 471, 1656, 522, "Feature", "Assembling")));
+  o.push(W("w-fa", ln("a-fa", [[1363, 472], [1363, 533]]) + ar("a-fa", [[1363, 493], [1513, 493]]) + ar("a-fa", [[1363, 533], [1768, 533]]) + ar("a-fa", [[1658, 485], [1762, 487]])));
+  o.push(W("w-fu2", ar("a-x", [[1682, 270], [1718, 270]]) + ar("a-x", [[1671, 355], [1728, 355]]) + ar("a-x", [[1660, 428], [1740, 428]])));
+  o.push(W("w-fu2", ar("a-up", [[1806, 521], [1806, 500]]) + ar("a-up", [[1806, 472], [1806, 448]]) + ar("a-up", [[1806, 405], [1806, 378]]) + ar("a-up", [[1806, 324], [1806, 298]])));
+  o.push(W("w-prm", box("prm f-prm", 1930, 260, 2005, 293, "PRM") + box("prm f-prm", 1930, 377, 2005, 410, "PRM")));
+  o.push(W("w-prm", ar("a-prm", [[1906, 274], [1927, 274]]) + ar("a-prm", [[1806, 392], [1927, 392]]) + ln("a-prm", [[1806, 460], [1968, 460]]) + ar("a-prm", [[1968, 460], [1968, 413]]) + ar("a-prm", [[1968, 376], [1968, 296]])));
+  o.push(W("w-out", ar("a-out", [[1968, 258], [1968, 199]]) + im("out", "img/fw_matte.webp", 1881, 108, 2021, 196) + '<g class="pv out">' + tx("fb", 1952, 88, "Matte") + '</g>'));
+  o.push(W("w-lab", tx("fb", 1370, 561, "Global Branch") + tx("fb", 1595, 561, "Local Branch") + tx("fb", 1813, 561, "Progressive Fusion")));
+  o.push(W("w-lab", rect("box", 1285, 587, 2028, 640, 8) + rect("cube cy cf2", 1307, 600, 1367, 627, 0) + tx("fc", 1375, 614, "Transformer Block", "start") + rect("cube cg cf2", 1553, 600, 1613, 627, 0) + tx("fc", 1621, 614, "2-stride conv layer", "start") + rect("cube cp cf2", 1801, 600, 1861, 627, 0) + tx("fc", 1869, 614, "1-stride conv layer", "start")));
+  o.push(tx("fcap", 620, 700 + G, "a) ISCN") + W("w-sep", tx("fcap", 1650, 700 + G, "b) MRN")));
   o.push('</svg>');
   return o.join("");
 }
 const P_STAGES = [
   async x => {
-    if (!x.fast) detail("image + text, click, scribble or box");
-    pon(".in"); await x.sl(1800);
+    if (!x.fast) detail("the image");
+    pon(".in-img"); await x.sl(1100);
+    if (!x.fast) detail("then any text, clicks, scribbles or boxes");
+    pon(".in-ann"); await x.sl(1600);
   },
   async x => {
-    if (!x.fast) { detail("encode every input"); pcls(".enc", "hot"); }
-    await x.live(".a-enc", 1500); await x.live(".a-vs", 900); pcls(".enc", "hot", false);
-    if (!x.fast) { detail("prompts and image features in one space"); pcls(".space", "hot"); }
-    await x.live(".a-sp", 1200); pon(".pr"); await x.sl(1200); pcls(".space", "hot", false);
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
+    if (!x.fast) detail("encode each input"); pon(".w-enc"); hot(".enc");
+    await x.live(".a-enc", 1400);
+    if (!x.fast) detail("the visual sampler takes image features at the marked places");
+    pon(".w-vs"); await x.live(".a-vs", 1000); hot(".enc", false);
+    if (!x.fast) detail("text prompt, image feature and visual prompt in one space"); pon(".w-sp"); hot(".space");
+    await x.live(".a-sp", 1100); pon(".pr"); await x.sl(1200); hot(".space", false);
   },
   async x => {
-    if (!x.fast) { detail("queries interact with prompts and the image"); pcls(".dec", "hot"); }
-    await x.live(".a-dec", 1400); pcls(".dec", "hot", false);
-    if (!x.fast) { detail("class and instance mask"); pcls(".hd", "hot"); }
-    await x.live(".a-hd", 1100); pcls(".hd", "hot", false);
-    await x.live(".a-m", 800); pon(".mask"); await x.sl(900);
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
+    if (!x.fast) detail("the decoder lets prompts and image features interact"); pon(".w-dec"); hot(".dec");
+    await x.live(".a-dec", 1300); pon(".w-emb"); await x.live(".a-emb", 700); pon(".emb"); hot(".dec", false);
+    if (!x.fast) detail("class and mask embeddings → class C and mask M"); pon(".w-hd"); hot(".hd");
+    await x.live(".a-hd", 900); pon(".w-cls"); await x.live(".a-cls", 900); hot(".hd", false);
+    pon(".w-m"); await x.live(".a-m", 700); pon(".mask"); await x.sl(900);
   },
   async x => {
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
+    if (!x.fast) detail("image ⊕ predicted mask go to MRN");
+    pon(".w-sep"); pon(".w-pass"); await x.live(".a-pass", 1300); pon(".w-mrn"); pon(".mi"); await x.live(".a-mi", 700);
+    if (!x.fast) detail("global branch (transformer) and local branch (conv)");
+    pon(".w-br"); await x.live(".a-br", 900); pon(".w-gb"); pon(".w-lb"); pon(".w-lab"); hot(".gb"); hot(".lb"); await x.live(".a-g, #pipe .a-l", 1400); hot(".gb", false); hot(".lb", false);
+    if (!x.fast) detail("feature assembling and progressive fusion, coarse to fine"); pon(".w-fa"); pon(".w-fu"); pon(".w-fu2"); hot(".fa"); hot(".fu");
+    await x.live(".a-fa", 1100); hot(".fa", false); await x.live(".a-x", 1000); await x.live(".a-up", 1200); hot(".fu", false);
+    if (!x.fast) detail("PRMs refine the matte"); pon(".w-prm"); hot(".prm");
+    await x.live(".a-prm", 1100); pon(".w-out"); await x.live(".a-out", 800); hot(".prm", false);
+    pon(".out"); detail("alpha matte of the chosen person");
+  },
+  async x => {
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
     if (!x.fast) detail("the user adds another input");
     pon(".nx"); await x.sl(900);
-    if (!x.fast) { detail("compare it with the previous prediction"); pcls(".crm", "hot"); }
-    await x.live(".a-c1", 1300); await x.live(".a-c2", 1100);
-    pon(".cf"); if (!x.fast) detail("no conflict · should be foreground · should be background");
-    await x.sl(1500);
-    if (!x.fast) detail("feed the conflict map back to the decoder");
-    await x.live(".a-c3", 1300); pcls(".crm", "hot", false);
-  },
-  async x => {
-    if (!x.fast) detail("image ⊕ mask go to the second network");
-    await x.live(".a-pass", 1400); pon(".mi"); await x.sl(700);
-    if (!x.fast) { detail("global structure and local detail"); pcls(".gb", "hot"); pcls(".lb", "hot"); }
-    await x.live(".a-br", 1400); pcls(".gb", "hot", false); pcls(".lb", "hot", false);
-    if (!x.fast) { detail("fuse from low to high resolution"); pcls(".fu", "hot"); }
-    await x.live(".a-fu", 1300); pcls(".fu", "hot", false);
-    if (!x.fast) pcls(".prm", "hot");
-    await x.live(".a-prm", 900); await x.live(".a-out", 800); pcls(".prm", "hot", false);
-    pon(".out"); detail("alpha matte of the chosen person");
+    if (!x.fast) detail("compare it with the previous matte"); pon(".w-crm"); pon(".w-c1"); pon(".w-nx"); hot(".crm");
+    await x.live(".a-c1, #pipe .a-c2", 1500);
+    if (!x.fast) detail("feed the conflicts back to the decoder");
+    pon(".w-c3"); await x.live(".a-c3", 1300); pon(".cf"); hot(".crm", false); await x.sl(600);
   }
 ];
+function dataSVG(){
+  // Redrawn after Fig. 4 of the paper. Coordinates below are those of the figure panels; fa and fb place panel (a) and panel (b).
+  const K = 0.3727, o = [];
+  // Each module sits in its own hidden group and is shown only when the walkthrough reaches it.
+  const W = (cls, html) => '<g class="pv ' + cls + '">' + html + '</g>';
+  const panel = oy => {
+    const X = v => +(20 + v * K).toFixed(1), Y = v => +(oy + v * K).toFixed(1), S = v => +(v * K).toFixed(1);
+    const d = pts => "M" + pts.map(q => X(q[0]) + "," + Y(q[1])).join(" L");
+    const f = {
+      ar: (cls, pts) => '<path class="ar ' + cls + '" d="' + d(pts) + '" marker-end="url(#ah)"/>',
+      ln: (cls, pts) => '<path class="ar ' + cls + '" d="' + d(pts) + '"/>',
+      rect: (cls, x0, y0, x1, y1, rx) => '<rect class="' + cls + '" x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" rx="' + (rx === undefined ? 7 : rx) + '"/>',
+      poly: (cls, pts) => '<polygon class="' + cls + '" points="' + pts.map(q => X(q[0]) + "," + Y(q[1])).join(" ") + '"/>',
+      tx: (cls, x, y, t, anc) => '<text class="' + cls + '" x="' + X(x) + '" y="' + (Y(y) + 4) + '" text-anchor="' + (anc || "middle") + '">' + t + '</text>',
+      im: (cls, href, x0, y0, x1, y1, stroke) => '<g class="pv pop2 ' + cls + '"><image href="' + href + '" x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" preserveAspectRatio="xMidYMid slice"/><rect x="' + X(x0) + '" y="' + Y(y0) + '" width="' + S(x1 - x0) + '" height="' + S(y1 - y0) + '" style="fill:none;stroke-width:1.2;stroke:' + (stroke || "var(--line)") + '"/></g>',
+      box: (cls, x0, y0, x1, y1, t1, t2) => f.rect("box " + cls, x0, y0, x1, y1) + (t2 ? f.tx("sm", (x0 + x1) / 2, (y0 + y1) / 2 - 19, t1) + f.tx("sm", (x0 + x1) / 2, (y0 + y1) / 2 + 19, t2) : f.tx("sm", (x0 + x1) / 2, (y0 + y1) / 2, t1)),
+      qkv: (x, y0, y1, w) => f.rect("qkv", x, y0, x + w, y1, 4) + f.tx("sm", x + w / 2, y0 + (y1 - y0) * .3, "Q") + f.tx("sm", x + w / 2, y0 + (y1 - y0) * .72, "KV"),
+      // attention maps: a stack of small grids
+      grid: (cls, x0, y0, x1, y1) => {
+        const w = S(x1 - x0) - 6, h = S(y1 - y0) - 6, x = X(x0), y = Y(y0) + 6, g = ['<g class="pv ' + cls + '">'];
+        g.push('<rect class="cell" x="' + (x + 6) + '" y="' + (y - 6) + '" width="' + w + '" height="' + h + '"/><rect class="cell" x="' + (x + 3) + '" y="' + (y - 3) + '" width="' + w + '" height="' + h + '"/>');
+        for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) g.push('<rect class="cell' + ([1, 6, 8, 15].includes(r * 4 + c) ? " d" : "") + '" x="' + (x + c * w / 4).toFixed(1) + '" y="' + (y + r * h / 4).toFixed(1) + '" width="' + (w / 4).toFixed(1) + '" height="' + (h / 4).toFixed(1) + '"/>');
+        return g.join("") + '</g>';
+      },
+      // feature maps: three slanted sheets, smaller towards the right
+      feat: (cls, x0, y0, x1, y1) => {
+        const w = (x1 - x0) / 3, h = y1 - y0, g = ['<g class="pv ' + cls + '">'];
+        [0, 1, 2].forEach(i => { const xa = x0 + i * w, t = y0 + i * h * .12, bt = y1 - i * h * .16; g.push(f.poly("fm", [[xa, t + h * .14], [xa + w * .8, t], [xa + w * .8, bt - h * .14], [xa, bt]])); });
+        return g.join("") + '</g>';
+      }
+    };
+    return f;
+  };
+  o.push('<svg viewBox="0 0 1000 584" role="img" aria-label="Animated diagram of the synthetic data generation pipeline, after Figure 4 of the paper"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
+
+  /* (a) training phase */
+  const a = panel(38);
+  o.push(a.rect("dg", 8, 8, 2562, 580, 4) + W("wa-sd", a.rect("sdz", 260, 88, 1870, 550, 0) + a.tx("capt b", 300, 124, "Stable Diffusion (frozen)", "start")));
+  o.push('<g class="pv ra">' + a.tx("capt", 300, 44, "Handcrafted prompt H: “Two men standing side by side”", "start") + a.tx("capt pair", 90, 68, "Paired") + '<path class="pairar" d="M' + (20 + 132 * K) + ',' + (38 + 182 * K) + ' C' + (20 + 120 * K) + ',' + (38 + 70 * K) + ' ' + (20 + 200 * K) + ',' + (38 + 44 * K) + ' ' + (20 + 280 * K) + ',' + (38 + 46 * K) + '"/>' + a.tx("capt", 144, 226, "Real image I") + '</g>');
+  o.push(a.im("ra", "img/real.webp", 55, 265, 234, 443));
+  o.push(W("wa-te", a.ar("a-p", [[1208, 46], [1242, 46], [1242, 108]]) + a.box("te1", 1078, 112, 1410, 172, "Text Encoder") + a.ar("a-p", [[1242, 174], [1242, 210]])));
+  o.push(W("wa-vae", a.ln("a-i1", [[236, 357], [284, 357]]) + a.poly("box vae1", [[285, 255], [438, 292], [438, 445], [285, 482]]) + a.tx("sm", 362, 343, "VAE") + a.tx("sm", 362, 382, "Encoder")));
+  o.push(W("wa-fp", a.ar("a-i2", [[440, 357], [483, 357]]) + a.rect("box fp", 485, 213, 875, 498, 12) + a.tx("sm", 683, 252, "Forward Process")));
+  o.push(W("wa-fp", a.rect("x0", 543, 283, 616, 470, 2) + a.rect("x1", 767, 283, 840, 470, 2) + a.tx("sm", 580, 380, 'x<tspan dy="3" font-size="9">0</tspan>') + a.tx("sm", 804, 380, 'x<tspan dy="3" font-size="9">1</tspan>') + a.ar("a-i3", [[618, 377], [764, 377]]) + a.tx("sm r", 688, 332, "Add") + a.tx("sm r", 688, 422, "Noise")));
+  o.push(W("wa-un", a.ar("a-i4", [[877, 360], [916, 360]]) + a.rect("box un1", 918, 213, 1548, 518, 14) + a.tx("sm", 1232, 243, 'Denoising U-Net (t<tspan dy="3" font-size="9">1</tspan><tspan dy="-3"> step)</tspan>')));
+  o.push(W("wa-un", a.poly("trap", [[944, 252], [1224, 310], [1224, 432], [944, 490]]) + a.poly("trap", [[1248, 310], [1528, 252], [1528, 490], [1248, 432]])));
+  o.push(W("wa-un", a.qkv(960, 316, 426, 113) + a.qkv(1094, 316, 426, 113) + a.qkv(1264, 320, 430, 113) + a.qkv(1398, 320, 430, 113)));
+  o.push(W("wa-maps", a.ar("a-m", [[1550, 356], [1590, 356]]) + a.rect("dg", 1592, 143, 1855, 540, 9)));
+  o.push(W("wa-maps", a.grid("ma", 1668, 158, 1775, 258) + a.tx("capt", 1722, 300, "Attention Maps") + a.feat("ma", 1680, 330, 1775, 462) + a.tx("capt", 1722, 512, "Feature Maps")));
+  o.push(W("wa-x", a.ln("a-x", [[1856, 232], [1917, 232], [1917, 328]]) + a.ln("a-x", [[1856, 412], [1917, 412], [1917, 376]]) + '<g><circle class="box" cx="' + (20 + 1917 * K) + '" cy="' + (38 + 352 * K) + '" r="8"/><path d="M' + (20 + 1917 * K - 5) + ',' + (38 + 352 * K) + ' h10 m-5,-5 v10" style="stroke:var(--text);stroke-width:1.2"/></g>'));
+  o.push(W("wa-it", a.rect("box it1", 1960, 68, 2312, 550, 16) + a.tx("capt b", 2143, 128, "Interpreter")));
+  o.push(W("wa-it", a.ln("a-x", [[1941, 352], [1992, 352]]) + a.ar("a-x", [[1992, 352], [1992, 246], [2052, 246]]) + a.ar("a-x", [[1992, 352], [1992, 442], [2084, 442]])));
+  o.push(W("wa-it", a.box("tdec", 2055, 195, 2285, 296, "Transformer", "Decoder") + a.box("pdec", 2087, 408, 2287, 494, "Pixel", "Decoder")));
+  o.push(W("wa-out", a.ar("a-o", [[2314, 126], [2344, 126]]) + a.box("cat", 2347, 98, 2515, 155, "Category") + a.ar("a-o", [[2314, 350], [2335, 350]]) + a.rect("dg", 2338, 188, 2523, 532, 8)));
+  o.push(W("wa-out", a.im("oa", "img/real_m0.webp", 2357, 203, 2505, 350) + a.im("oa", "img/real_m1.webp", 2357, 370, 2505, 517) + a.tx("capt", 2434, 555, "Alpha matte")));
+  o.push('<text class="capt" x="500" y="274" text-anchor="middle">(a) Training phase with few (400 images) manually labeled natural images.</text>');
+
+  /* (b) inference phase */
+  const b = panel(292);
+  o.push(b.rect("dg", 8, 12, 2562, 658, 4) + W("wb-sd", b.rect("sdz", 402, 32, 1806, 642, 0) + b.tx("capt b", 435, 75, "Stable Diffusion", "start")));
+  o.push('<g class="pv gp">' + b.tx("capt", 210, 66, "Generated prompts") + b.rect("tq", 118, 128, 312, 215, 6) + b.tx("sm", 215, 172, "GPT-4") + '</g>');
+  o.push(W("wb-te", b.ar("b-p1", [[314, 167], [598, 167]]) + b.box("te2", 600, 139, 943, 202, "Text Encoder")) + W("wb-p2", b.ar("b-p2", [[782, 204], [782, 278]])));
+  o.push(W("wb-n", '<g class="pv nz">' + b.tx("capt", 212, 322, "Gaussian noise z") + '</g>' + b.im("nz", "img/noise.webp", 114, 366, 330, 582) + b.ar("b-n", [[332, 457], [456, 457]])));
+  o.push(W("wb-un", b.rect("box un2", 460, 291, 1112, 607, 16) + b.tx("sm", 775, 338, "Denoising U-Net")));
+  o.push(W("wb-un", b.poly("trap", [[483, 335], [773, 396], [773, 520], [483, 581]]) + b.poly("trap", [[798, 396], [1089, 335], [1089, 581], [798, 520]])));
+  o.push(W("wb-un", b.qkv(500, 401, 515, 117) + b.qkv(638, 401, 515, 117) + b.qkv(815, 405, 519, 117) + b.qkv(953, 405, 519, 117)));
+  o.push(W("wb-l", b.tx("sm", 1110, 228, "×t") + '<path class="ar b-l" d="M' + (20 + 1076 * K) + ',' + (292 + 270 * K) + ' C' + (20 + 1125 * K) + ',' + (292 + 235 * K) + ' ' + (20 + 1170 * K) + ',' + (292 + 280 * K) + ' ' + (20 + 1122 * K) + ',' + (292 + 322 * K) + '" marker-end="url(#ah)"/>'));
+  o.push(W("wb-maps", b.ar("b-m", [[1113, 412], [1281, 412], [1281, 362]]) + b.rect("dg", 1192, 112, 1686, 357, 9)));
+  o.push(W("wb-maps", b.grid("mb", 1255, 140, 1355, 240) + b.feat("mb", 1535, 128, 1625, 246)) + W("wb-x", b.ar("b-mx", [[1365, 195], [1416, 195]]) + b.ar("b-mx", [[1525, 195], [1470, 195]])));
+  o.push(W("wb-x", '<g><circle class="box" cx="' + (20 + 1443 * K) + '" cy="' + (292 + 195 * K) + '" r="8"/><path d="M' + (20 + 1443 * K - 5) + ',' + (292 + 195 * K) + ' h10 m-5,-5 v10" style="stroke:var(--text);stroke-width:1.2"/></g>'));
+  o.push(W("wb-maps", b.tx("capt", 1320, 283, "Attention Maps") + b.tx("capt i", 1320, 326, '(t<tspan dy="3" font-size="9">1</tspan><tspan dy="-3"> step)</tspan>') + b.tx("capt", 1575, 283, "Feature Maps") + b.tx("capt i", 1575, 326, '(t<tspan dy="3" font-size="9">1</tspan><tspan dy="-3"> step)</tspan>')));
+  o.push(W("wb-it", b.ar("b-x", [[1443, 172], [1443, 68], [1755, 68], [1755, 223], [1886, 223]]) + b.rect("box it2", 1890, 165, 2158, 275, 9) + b.tx("capt b", 2024, 220, "Interpreter")));
+  o.push(W("wb-out", b.ar("b-o", [[2160, 218], [2238, 218]]) + b.rect("dg", 2243, 78, 2490, 530, 10) + b.im("gm", "img/gen_m0.webp", 2263, 105, 2474, 292) + b.im("gm", "img/gen_m1.webp", 2262, 320, 2474, 505) + b.tx("capt", 2382, 558, "Alpha Matte")));
+  o.push(W("wb-vae", b.ar("b-v1", [[1113, 485], [1354, 487]]) + b.poly("box vae2", [[1357, 415], [1515, 377], [1515, 610], [1357, 572]]) + b.tx("sm", 1436, 468, "VAE") + b.tx("sm", 1436, 510, "Decoder")) + W("wb-v2", b.ar("b-v2", [[1517, 487], [1936, 487]])));
+  o.push(W("wb-gi", b.im("gi", "img/gen.webp", 1940, 392, 2150, 577) + b.tx("capt", 2040, 612, "Synthetic image")));
+  o.push('<text class="capt" x="500" y="572" text-anchor="middle">(b) Inference phase generating image and corresponding perception annotation.</text>');
+  o.push('</svg>');
+  return o.join("");
+}
+const D_STAGES = [
+  async x => {
+    if (!x.fast) detail("a real photo paired with its text description");
+    pon(".ra"); await x.sl(2000);
+  },
+  async x => {
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
+    if (!x.fast) detail("the VAE encoder turns the photo into a latent x₀");
+    pon(".wa-sd"); pon(".wa-vae"); hot(".vae1"); await x.live(".a-i1", 700); await x.sl(400); hot(".vae1", false);
+    if (!x.fast) detail("the forward process adds noise: x₀ → x₁");
+    pon(".wa-fp"); await x.live(".a-i2", 700); hot(".fp"); await x.live(".a-i3", 1100); hot(".fp", false);
+    if (!x.fast) detail("the U-Net denoises x₁ for one step");
+    pon(".wa-un"); await x.live(".a-i4", 700); hot(".un1");
+    if (!x.fast) detail("the paired caption conditions the U-Net through the text encoder");
+    pon(".wa-te"); hot(".te1"); await x.live(".a-p", 1300); hot(".te1", false); await x.sl(500);
+    pon(".wa-maps"); await x.live(".a-m", 900); hot(".un1", false); pon(".ma");
+    if (!x.fast) detail("intermediate results: attention maps and feature maps");
+    await x.sl(1200);
+  },
+  async x => {
+    const hot = (sel, on = true) => { if (!x.fast || !on) pcls(sel, "hot", on); };
+    if (!x.fast) detail("attention maps ⊕ feature maps go to the interpreter");
+    pon(".wa-x"); pon(".wa-it"); hot(".it1"); await x.live(".a-x", 1300); pon(".wa-out"); await x.live(".a-o", 800); pon(".oa");
+    if (!x.fast) detail("supervised with 400 hand-labeled mattes");
+    await x.sl(1500); hot(".it1", false);
+  },
+  async x => {
+    if (!x.fast) detail("GPT-4 writes a prompt for the text encoder");
+    pon(".gp"); await x.sl(600); pon(".wb-sd"); pon(".wb-te"); if (!x.fast) pcls(".te2", "hot");
+    await x.live(".b-p1", 1300); pcls(".te2", "hot", false);
+    if (!x.fast) detail("Gaussian noise and the encoded prompt go into the U-Net together");
+    pon(".wb-n"); pon(".nz"); pon(".wb-un"); pon(".wb-p2"); await x.sl(500); if (!x.fast) pcls(".un2", "hot");
+    await x.live(".b-n, #pipe .b-p2", 1400);
+    if (!x.fast) detail("denoise over t steps");
+    pon(".wb-l"); await x.live(".b-l", 1700); pcls(".un2", "hot", false);
+    if (!x.fast) { detail("the U-Net output goes to the VAE decoder; at the same time it gives attention maps and feature maps"); pcls(".vae2", "hot"); }
+    pon(".wb-vae"); pon(".wb-maps"); pon(".mb"); await x.live(".b-v1, #pipe .b-m", 1400);
+    pon(".wb-v2"); pon(".wb-gi"); await x.live(".b-v2", 1000); pon(".gi"); pcls(".vae2", "hot", false); await x.sl(1200);
+  },
+  async x => {
+    if (!x.fast) { detail("the trained interpreter reads the attention maps ⊕ feature maps"); pcls(".it2", "hot"); }
+    pon(".wb-x"); pon(".wb-it"); await x.live(".b-mx", 900); await x.live(".b-x", 1400); pon(".wb-out"); await x.live(".b-o", 800); pon(".gm"); pcls(".it2", "hot", false);
+    detail("one alpha matte per person, no manual labeling");
+    await x.sl(1200);
+  }
+];
+let pMode = "pipe";
+const PIPES = { pipe: { svg: pipeSVG, st: P_STAGES }, pdata: { svg: dataSVG, st: D_STAGES } };
+const PS = () => PIPES[pMode].st;
 function playerUI(){
   $("pprev").disabled = pStage === 0; $("ppause").disabled = !pBusy; $("ppause").textContent = pPaused ? "Resume" : "Pause";
-  const lastSt = pStage === P_STAGES.length - 1;
+  const lastSt = pStage === PS().length - 1;
   $("pnext").textContent = lastSt ? "Start over" : "Next stage →";
   $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
-  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
+  $("pcount").textContent = "Stage " + (pStage + 1) + " of " + PS().length;
 }
 async function runFrom(k){
   const my = ++run; pPaused = false;
-  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const boxEl = $("pipe"); boxEl.innerHTML = PIPES[pMode].svg();
   const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
   const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
   const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
   try {
     boxEl.classList.add("instant");
-    for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    for (let j = 0; j < k; j++) await PS()[j](fast);
+    // Elements shown by the earlier stages stay still: without this their pop animation would replay when "instant" is removed.
+    boxEl.querySelectorAll(".pop2.on").forEach(e => e.classList.add("seen"));
     void boxEl.offsetWidth; boxEl.classList.remove("instant");
-    for (let j = k; j < P_STAGES.length; j++) {
+    for (let j = k; j < PS().length; j++) {
       pStage = j; pBusy = true; setStep(j, ""); playerUI();
       await wait(350);
-      await P_STAGES[j](slow);
+      await PS()[j](slow);
       pBusy = false; playerUI();
-      if (!pAuto || j === P_STAGES.length - 1) break;
+      if (!pAuto || j === PS().length - 1) break;
       await wait(1500);
     }
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 async function pipeFinal(){
-  ++run; $("pipe").innerHTML = pipeSVG();
+  ++run; $("pipe").innerHTML = PIPES[pMode].svg();
   const fast = { fast: true, sl: async () => {}, live: async () => {} };
-  for (const st of P_STAGES) await st(fast);
-  pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, ""); playerUI();
+  for (const st of PS()) await st(fast);
+  pStage = PS().length - 1; pBusy = false; setStep(pStage, ""); playerUI();
 }
 $("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));
 $("pagain").addEventListener("click", () => runFrom(pStage));
-$("pnext").addEventListener("click", () => runFrom(pStage === P_STAGES.length - 1 ? 0 : pStage + 1));
+$("pnext").addEventListener("click", () => runFrom(pStage === PS().length - 1 ? 0 : pStage + 1));
 $("ppause").addEventListener("click", () => { pPaused = !pPaused; playerUI(); });
-$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < P_STAGES.length - 1) runFrom(pStage + 1); });
+$("pauto").addEventListener("change", e => { pAuto = e.target.checked; playerUI(); if (pAuto && !pBusy && pStage < PS().length - 1) runFrom(pStage + 1); });
 $("steps").addEventListener("click", e => { const li = e.target.closest("li"); if (li && tab === "pipe") runFrom([...$("steps").children].indexOf(li)); });
 
 /* ---------- navigation ---------- */
-const HASH = { mat: "matting", res: "results", data: "dataset", pipe: "pipeline" };
+const HASH = { mat: "matting", res: "results", data: "dataset", pipe: "pipeline", pdata: "data-generation" };
+const curKey = () => tab === "pipe" ? pMode : tab;
 function openTab(t, push){
   if (!HASH[t]) t = "mat";
+  const isPipe = t === "pipe" || t === "pdata";
+  if (isPipe) { pMode = t; pStage = 0; document.querySelectorAll(".pmode button").forEach(b => b.setAttribute("aria-selected", b.dataset.mode === t)); }
+  const key = t; t = isPipe ? "pipe" : t;
   tab = t; document.body.dataset.view = t;
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
-  $("pipebtn").setAttribute("aria-pressed", t === "pipe");
+  $("pipebtn").setAttribute("aria-pressed", t === "pipe" && pMode === "pipe");
+  $("databtn").setAttribute("aria-pressed", t === "pipe" && pMode === "pdata");
   $("steps").className = "steps" + (t === "pipe" ? " click" : "");
-  setTexts(t);
+  setTexts(key);
   $("replay").style.display = t === "mat" ? "" : "none";
-  if (push) { try { history.replaceState(null, "", "#" + HASH[t]); } catch (e) {} }
+  if (push) { try { history.replaceState(null, "", "#" + HASH[key]); } catch (e) {} }
   start();
 }
 function start(){
@@ -618,12 +1044,15 @@ function start(){
 }
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.tab, true)));
 $("pipebtn").addEventListener("click", () => openTab("pipe", true));
+$("databtn").addEventListener("click", () => openTab("pdata", true));
+document.querySelectorAll(".pmode button").forEach(b => b.addEventListener("click", () => openTab(b.dataset.mode, true)));
+$("todata").addEventListener("click", () => openTab("pdata", true));
 $("replay").addEventListener("click", start);
 const isDark = () => document.documentElement.dataset.theme === "dark";
 const themeLabel = () => { $("theme").textContent = isDark() ? "Light theme" : "Dark theme"; };
 $("theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; themeLabel(); });
 const fromHash = () => Object.keys(HASH).find(k => "#" + HASH[k] === location.hash) || "mat";
-addEventListener("hashchange", () => { const t = fromHash(); if (t !== tab) openTab(t); });
+addEventListener("hashchange", () => { const t = fromHash(); if (t !== curKey()) openTab(t); });
 themeLabel();
 openTab(fromHash());
 </script>

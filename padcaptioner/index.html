@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PadCaptioner parallel decoding demo</title>
+<meta name="claude:search" content="Interactive demo of PadCaptioner, a parallelized autoregressive framework for omni-modal dense video captioning. A decoding race on a cooking video compares token-by-token generation with latent global planning followed by event-wise parallel decoding. Also shows the event-factorized attention mask, benchmark results on LongVALE and ChronusAV, and an animated stage-by-stage walkthrough of the pipeline. Research project page with light and dark themes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -96,11 +97,17 @@ h1 em{color:var(--acc)}
 /* 1. decoding race */
 body[data-view="race"] .v-race{display:flex}
 .v-race{flex-direction:column;gap:10px;padding:74px 24px 58px}
-.strip{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;flex:none}
-.strip::after{content:"147 s · 15 sampled frames";display:grid;place-items:center;text-align:center;padding:0 6px;border:1px dashed var(--line);border-radius:5px;font:10.5px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.strip img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;display:block;opacity:.38;outline:2px solid transparent;outline-offset:-2px;transition:opacity .4s,outline-color .4s}
-.strip img.on{opacity:1}
-.strip img.hot{outline-color:var(--acc)}
+/* The 21 frames sit on top, three per event (start, middle, end of its span); a red box slides to the frame of the event being planned. */
+.strip{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;flex:none}
+.strip::after{content:"147 s · 3 frames per event";display:grid;place-items:center;text-align:center;padding:0 6px;border:1px dashed var(--line);border-radius:5px;font:12px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fg{display:flex;flex-direction:column;gap:3px;min-width:0}
+.fg b{font:500 13px var(--mono);color:var(--muted)}
+.fg b span{color:var(--acc)}
+.fg div{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.fg img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;display:block}
+.fg figure{margin:0;position:relative}
+.fg figcaption{position:absolute;top:4px;right:4px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font:500 12px/1.5 var(--mono)}
+.fbox{position:absolute;left:0;top:0;width:0;height:0;border:2.5px solid #e0322b;border-radius:6px;pointer-events:none;opacity:0;box-shadow:0 0 0 2px color-mix(in srgb,#e0322b 25%,transparent);transition:left .18s ease,top .18s ease,width .18s,height .18s,opacity .3s;z-index:2}
 .tl{position:relative;height:26px;border-radius:5px;background:var(--panel);outline:1px solid var(--line)}
 .tl i{position:absolute;top:3px;bottom:3px;border-radius:3px;background:color-mix(in srgb,var(--acc) 30%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc);display:grid;place-items:center;font:500 10.5px var(--mono);color:var(--text);font-style:normal;opacity:0;scale:.6 1;transition:opacity .35s,scale .35s,background .3s}
 .tl i.on{opacity:1;scale:1}
@@ -135,8 +142,8 @@ body[data-view="race"] .v-race{display:flex}
 
 /* 2. attention mask */
 body[data-view="attn"] .v-attn{display:grid}
-.v-attn{place-items:center;padding:78px 24px 70px;grid-template-columns:minmax(0,1fr) 230px;gap:22px}
-.mx{display:grid;grid-template-columns:38px repeat(13,1fr);gap:2px;width:min(100%,calc(100vh - 190px));font:500 12px var(--mono);justify-self:end}
+.v-attn{place-items:center;justify-content:center;padding:78px 24px 70px;grid-template-columns:minmax(0,calc(100vh - 190px)) 230px;gap:28px}
+.mx{display:grid;grid-template-columns:38px repeat(13,1fr);gap:2px;width:100%;font:500 12px var(--mono)}
 .mx div{aspect-ratio:1;display:grid;place-items:center;border-radius:3px}
 .mx .h{color:var(--muted)}
 .mx .h.g{color:var(--acc)} .mx .h.l{color:var(--loc)}
@@ -159,7 +166,7 @@ body[data-view="attn"] .v-attn{display:grid}
 
 /* 3. results */
 body[data-view="res"] .v-res{display:block}
-.v-res{padding:78px 24px 30px;overflow-y:auto}
+.v-res{top:66px;padding:12px 24px 30px;overflow-y:auto}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:1040px;margin:0 auto}
 .chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .chart h3{margin:0;font-size:14px;font-weight:600}
@@ -171,6 +178,33 @@ body[data-view="res"] .v-res{display:block}
 .bar.us{color:var(--text);font-weight:500}
 .bar.us .t i{background:var(--acc)}
 .fine{max-width:1040px;margin:14px auto 0;font-size:12px;color:var(--muted)}
+/* Qualitative examples: one per task, grouped by task family. */
+.tasks{max-width:1160px;margin:38px auto 10px}
+.tasks > h3{margin:0;font-family:var(--display);font-weight:400;font-size:30px}
+.tasks > .sub{margin:2px 0 16px;font-size:13.5px;color:var(--muted)}
+.fams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.fam{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.fam p{margin:0 0 9px;font-size:14px;font-weight:600;line-height:1.3}
+.fam p span{display:block;font:400 12px var(--mono);color:var(--muted);margin-top:2px}
+.fam a{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:7px;font:600 14px var(--mono);color:var(--text);text-decoration:none;background:color-mix(in srgb,var(--acc) 18%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--acc)}
+.fam a:hover{background:color-mix(in srgb,var(--acc) 34%,var(--panel))}
+.tcards{display:flex;flex-direction:column;gap:18px}
+.tcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;scroll-margin-top:10px}
+.tcard.wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:22px;align-items:start}
+.tcard header{display:flex;align-items:center;gap:14px}
+.tcard .k{flex:none;display:grid;place-items:center;min-width:72px;height:44px;padding:0 12px;border-radius:9px;background:var(--acc);color:#fff;font:700 21px var(--mono);letter-spacing:.02em}
+.tcard h4{margin:0;font-family:var(--display);font-weight:400;font-size:27px;line-height:1.1}
+.tcard .fm{display:block;font:500 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin-bottom:3px}
+.tcard .n{margin-left:auto;align-self:flex-start;white-space:nowrap;font:500 12.5px var(--mono);color:var(--muted)}
+.tcard p{margin:0;font-size:14px;line-height:1.55}
+.tcard .io{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--muted)}
+.tcard .io span{border:1px solid var(--line);border-radius:7px;padding:3px 9px;background:var(--field)}
+.tcard .io i{font-style:normal}
+.tcard .io b{color:var(--text);font-weight:600;margin-right:4px}
+.tcard.wide .io{flex-direction:column;align-items:flex-start}
+.tcard figure{margin:0;background:#fff;border-radius:8px;padding:8px;border:1px solid var(--line)}
+.tcard img{width:100%;height:auto;display:block}
+.tcard figcaption{font-size:12px;color:#666;padding:7px 2px 0}
 
 /* 4. pipeline */
 body[data-view="pipe"] .v-pipe{display:block}
@@ -178,13 +212,15 @@ body[data-view="pipe"] .v-pipe{display:block}
 .pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:420px}
 .pipe.instant *{transition:none !important;animation:none !important}
 .pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
-.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .zt{font-size:12.5px;letter-spacing:.02em;fill:var(--acc)}
 .pipe .lbl{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:500}
 .pipe .tt{fill:var(--text);font-size:12px}
+.pipe .tt .sx{font-size:8.5px}
 .pv{opacity:0;transition:opacity .5s}
 .pv.on{opacity:1}
 .pop2{transform-box:fill-box;transform-origin:center}
 .pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.pop2.on.seen{animation:none}
 .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
 .box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
 .zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
@@ -222,8 +258,7 @@ body[data-view="pipe"] .v-pipe{display:block}
   .hud p{display:none}
   .bottom{padding:10px 16px 14px}
   .v-race{padding:56px 12px 84px}
-  .strip{grid-template-columns:repeat(4,1fr)}
-  .strip img:nth-child(2n){display:none}
+  .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .strip::after{display:none}
   .lanes{grid-template-columns:1fr;grid-template-rows:minmax(0,2fr) minmax(0,5fr)}
   .br{grid-template-columns:28px 1fr}
@@ -231,7 +266,10 @@ body[data-view="pipe"] .v-pipe{display:block}
   .v-attn{grid-template-columns:1fr;padding:56px 12px 96px;overflow-y:auto;place-items:start center}
   .mx{justify-self:center;width:100%;font-size:9.5px;grid-template-columns:26px repeat(13,1fr)}
   .mxside{justify-self:stretch}
-  .v-res{padding:56px 12px 20px}
+  .v-res{top:50px;padding:6px 12px 20px}
+  .fams{grid-template-columns:1fr 1fr}
+  .tcard.wide{grid-template-columns:1fr}
+  .tcard h4{font-size:22px}
   .pipe{bottom:104px;padding:0 12px;top:56px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
@@ -325,7 +363,7 @@ body[data-view="pipe"] .v-pipe{display:block}
       </div>
     </div>
 
-    <div class="view v-res"><div class="charts" id="charts"></div><p class="fine" id="fine"></p></div>
+    <div class="view v-res"><div class="charts" id="charts"></div><p class="fine" id="fine"></p><section class="tasks" id="tasks"></section></div>
 
     <div class="view v-pipe">
       <div class="pipe" id="pipe"></div>
@@ -378,7 +416,8 @@ const VIEWS = {
     steps: [
       ["More accurate", "On LongVALE, PadCaptioner (3B) is 6.7 F1 points and 6.1 Sim points above the previous best model, ChronusOmni (7B)."],
       ["Faster", "3.8× less decoding time per video and 3.1× less per token than ChronusOmni."],
-      ["Where the gains come from", "Latent planning brings the accuracy. Parallel decoding then removes the extra latency while keeping that accuracy."]
+      ["Where the gains come from", "Latent planning brings the accuracy. Parallel decoding then removes the extra latency while keeping that accuracy."],
+      ["Seven tasks", "Beyond dense captioning, the same model handles grounding and captioning across video, audio and time: 7 tasks in 4 families, one example of each below."]
     ]
   },
   pipe: {
@@ -413,7 +452,6 @@ const detail = t => { $("huddetail").textContent = t; };
 
 /* ---------- 1. decoding race ---------- */
 const DUR = 147;
-const FRAMES = [3, 12, 20, 35, 45, 53, 64, 84, 101, 104, 111, 122, 127, 133, 140];
 const EVENTS = [
   [0, 14, "A title screen presents \"Mango Barfi\" alongside a dessert image and an ingredient list set against a decorative red background.", "A female voice reads through the ingredients while music plays in the background."],
   [16, 29, "A pair of hands presses and mashes mango pieces inside a bowl.", "The female narrator describes the process of mashing two mangoes."],
@@ -426,16 +464,23 @@ const EVENTS = [
 const K = EVENTS.length;
 const WORDS = EVENTS.map(e => ("Visual: " + e[2] + " Audio: " + e[3]).split(" "));
 const SEQ = [];                                   // the single chain: timestamp, then the words, event after event
-EVENTS.forEach((e, i) => { SEQ.push({ t: "[" + e[0] + "s-" + e[1] + "s]", ts: true }); WORDS[i].forEach(w => SEQ.push({ t: w })); });
+EVENTS.forEach((e, i) => { SEQ.push({ t: "[" + e[0] + "s-" + e[1] + "s]", ts: true, ev: i }); WORDS[i].forEach(w => SEQ.push({ t: w, ev: i })); });
 const MAXLEN = Math.max(...WORDS.map(w => w.length)), PAR_TOTAL = K + 1 + MAXLEN;
-let brEls = [], segEls = [], thumbs = [];
+let brEls = [], segEls = [], frameEls = [];
 
 function buildRace(){
+  boxEv = -1;
   $("strip").innerHTML = ""; $("tl").innerHTML = ""; $("branches").innerHTML = ""; $("seqtxt").innerHTML = "";
   $("plan").innerHTML = '<span class="lab">Plan</span>'; $("verdict").innerHTML = "";
   $("seqn").textContent = "0"; $("parn").textContent = "0"; $("seqbar").style.width = "0"; $("parbar").style.width = "0";
   $("laneseq").classList.remove("fin"); $("lanepar").classList.remove("fin"); $("seqtxt").classList.add("caret");
-  thumbs = FRAMES.map((t, i) => { const im = document.createElement("img"); im.src = "img/f" + String(i + 1).padStart(2, "0") + ".webp"; im.alt = "Video frame at " + t + " seconds"; im.draggable = false; $("strip").appendChild(im); return im; });
+  frameEls = EVENTS.map((e, i) => {
+    const g = document.createElement("div"); g.className = "fg"; const ts = [e[0], (e[0] + e[1]) / 2, e[1]];
+    g.innerHTML = "<b><span>G" + SUP[i] + "</span> " + e[0] + "s–" + e[1] + "s</b><div>" +
+      ts.map((t, j) => '<figure><img src="img/g' + (i + 1) + '_' + j + '.webp" alt="Frame at ' + t + ' s" draggable="false"><figcaption>' + t + 's</figcaption></figure>').join("") + "</div>";
+    $("strip").appendChild(g); return g.querySelector("div");
+  });
+  const fb = document.createElement("div"); fb.className = "fbox"; fb.id = "fbox"; $("strip").appendChild(fb);
   segEls = EVENTS.map((e, i) => { const s = document.createElement("i"); s.style.left = e[0] / DUR * 100 + "%"; s.style.width = (e[1] - e[0]) / DUR * 100 + "%"; s.textContent = "G" + SUP[i]; $("tl").appendChild(s); return s; });
   brEls = EVENTS.map((e, i) => {
     const d = document.createElement("div"); d.className = "br";
@@ -444,9 +489,23 @@ function buildRace(){
     $("branches").appendChild(d); return d;
   });
 }
+// The red box frames the three frames of the event the token-by-token decoder is writing.
+let boxEv = -1;
+function boxTo(i){
+  if (i === boxEv) return; boxEv = i; boxPlace();
+}
+function boxPlace(){
+  if (boxEv < 0) return;
+  const b = $("fbox"), st = $("strip").getBoundingClientRect(), r = frameEls[boxEv].getBoundingClientRect();
+  Object.assign(b.style, { opacity: 1, left: r.left - st.left - 3 + "px", top: r.top - st.top - 3 + "px", width: r.width + 6 + "px", height: r.height + 6 + "px" });
+}
+// Keep the box on its frames when the layout changes size.
+new ResizeObserver(() => boxPlace()).observe($("strip"));
+
+const boxOff = () => { $("fbox").style.opacity = 0; boxEv = -1; };
 function planTok(i){
   const s = document.createElement("span"); s.className = "gtok" + (i === K ? " s" : ""); s.textContent = i === K ? "S" : "G" + SUP[i]; $("plan").appendChild(s);
-  if (i < K) { segEls[i].classList.add("on"); brEls[i].classList.add("on"); thumbs.forEach((im, f) => { if (FRAMES[f] >= EVENTS[i][0] && FRAMES[f] <= EVENTS[i][1]) im.classList.add("on"); }); }
+  if (i < K) { segEls[i].classList.add("on"); brEls[i].classList.add("on"); }
 }
 function seqTok(k){
   const tk = SEQ[k], el = document.createElement(tk.ts ? "b" : "span"); el.textContent = (k ? " " : "") + tk.t; $("seqtxt").appendChild(el);
@@ -473,16 +532,20 @@ async function playRace(){
     await sleep(700, my);
     for (let s = 1; s <= SEQ.length; s++) {
       const tick = $("slow").checked ? 260 : 75;
-      if (s <= SEQ.length) seqTok(s - 1);
+      if (s <= SEQ.length) { seqTok(s - 1); boxTo(SEQ[s - 1].ev); }
       if (s <= PAR_TOTAL) parStep(s);
       raceCounters(s);
-      if (s <= K) { setStep(0, "G" + SUP[s - 1] + " → " + EVENTS[s - 1][0] + "s–" + EVENTS[s - 1][1] + "s"); segEls.forEach((e, i) => e.classList.toggle("hot", i === s - 1)); await sleep(Math.max(tick, 420), my); continue; }
+      if (s <= K) {
+        setStep(0, "G" + SUP[s - 1] + " → " + EVENTS[s - 1][0] + "s–" + EVENTS[s - 1][1] + "s"); segEls.forEach((e, i) => e.classList.toggle("hot", i === s - 1));
+        await sleep(Math.max(tick, 420), my);
+        continue;
+      }
       if (s === K + 1) { segEls.forEach(e => e.classList.remove("hot")); setStep(1, K + " events planned"); await sleep(900, my); continue; }
       if (s < PAR_TOTAL) setStep(2, K + " tokens per step");
       if (s === PAR_TOTAL) { $("lanepar").classList.add("fin"); setStep(3, "PadCaptioner finished in " + PAR_TOTAL + " steps"); await sleep(900, my); }
       await sleep(s > PAR_TOTAL ? Math.min(tick, 40) : tick, my);
     }
-    raceDone(); detail(SEQ.length + " steps vs " + PAR_TOTAL);
+    boxOff(); raceDone(); detail(SEQ.length + " steps vs " + PAR_TOTAL);
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 function finalRace(){
@@ -557,7 +620,55 @@ const CHARTS = [
   { h: "Ablation: grounding F1", s: "ChronusAV, 12K training videos · higher is better", rows: [["Baseline", 32.7], ["+ latent planning", 61.5], ["+ parallel decoding", 61.8, 1]] },
   { h: "Ablation: time per video", s: "ChronusAV, 12K training videos · milliseconds · lower is better", u: " ms", rows: [["Baseline", 7798.7], ["+ latent planning", 12405.1], ["+ parallel decoding", 7598.2, 1]] }
 ];
+// One qualitative example per task, from the paper's appendix (Fig. A2–A8); ChronusOmni (7B) is the comparison model.
+const TASKS = [
+  { fam: "Dense video captioning", k: "DVC", name: "Dense video captioning", fig: "A2", yt: "Za0fFT5NTbk", img: "task_a2",
+    d: "Find every event in the video, give its time span and describe both what is seen and what is heard.",
+    io: ["the whole video", "time-stamped events with visual and audio captions"] },
+  { fam: "Omni temporal grounding", k: "V2T", name: "Video-to-time", fig: "A3", yt: "pEkr5UJlrk8", img: "task_a3",
+    d: "Given a description of what is seen, return when it happens.", io: ["a visual description", "its start and end time"] },
+  { fam: "Omni temporal grounding", k: "A2T", name: "Audio-to-time", fig: "A4", yt: "0Tmpt63T79M", img: "task_a4",
+    d: "Given a description of what is heard, return when it happens. Neighbouring frames look alike here, so only the audio pins it down.", io: ["an audio description", "its start and end time"] },
+  { fam: "Cross-modal grounding and captioning", k: "V2A", name: "Video-to-audio", fig: "A5", yt: "i9jTOj4Bqo4", img: "task_a5",
+    d: "Find the moment from a visual description, then describe what is heard there. Red text marks the other model's hallucinations.", io: ["a visual description", "an audio description of that moment"] },
+  { fam: "Cross-modal grounding and captioning", k: "A2V", name: "Audio-to-video", fig: "A6", yt: "EEGjQrxb9So", img: "task_a6",
+    d: "Find the moment from an audio description, then describe what is seen there.", io: ["an audio description", "a visual description of that moment"] },
+  { fam: "Omni segmentation captioning", k: "T2V", name: "Time-to-video", fig: "A7", yt: "d8okJ2zYyEc", img: "task_a7",
+    d: "Describe what is seen inside a given time span, and nothing outside it.", io: ["a time span", "a visual description"] },
+  { fam: "Omni segmentation captioning", k: "T2A", name: "Time-to-audio", fig: "A8", yt: "JuS41kVKnF0", img: "task_a8",
+    d: "Describe what is heard inside a given time span, including who is speaking.", io: ["a time span", "an audio description"] }
+];
+function buildTasks(){
+  const box = $("tasks"); if (box.childElementCount) return;
+  const fams = [...new Set(TASKS.map(t => t.fam))];
+  box.innerHTML = "<h3>Qualitative results on " + TASKS.length + " tasks</h3><p class='sub'>" + fams.length + " task families, one example per task, from the paper’s appendix. ChronusOmni (7B) is the model compared against.</p>";
+  const row = document.createElement("div"); row.className = "fams";
+  fams.forEach(f => {
+    const ts = TASKS.filter(t => t.fam === f), d = document.createElement("div"); d.className = "fam";
+    d.innerHTML = "<p></p>"; d.firstChild.textContent = f; const c = document.createElement("span"); c.textContent = ts.length + (ts.length > 1 ? " tasks" : " task"); d.firstChild.appendChild(c);
+    ts.forEach(t => { const a = document.createElement("a"); a.href = "#task-" + t.k; a.textContent = t.k; a.title = t.name;
+      a.addEventListener("click", e => { e.preventDefault(); $("task-" + t.k).scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" }); }); d.appendChild(a); });
+    row.appendChild(d);
+  });
+  box.appendChild(row);
+  const grid = document.createElement("div"); grid.className = "tcards";
+  TASKS.forEach((t, i) => {
+    const c = document.createElement("article"); c.className = "tcard" + (t.k === "DVC" ? " wide" : ""); c.id = "task-" + t.k;
+    c.innerHTML = "<div style='display:flex;flex-direction:column;gap:12px'><header><span class='k'></span><div><span class='fm'></span><h4></h4></div><span class='n'></span></header><p class='d'></p>" +
+      "<div class='io'><span><b>Input</b><i></i></span><span><b>Output</b><i></i></span></div></div><figure><img loading='lazy' alt=''><figcaption></figcaption></figure>";
+    c.querySelector(".n").textContent = (i + 1) + " / " + TASKS.length;
+    c.querySelector(".k").textContent = t.k; c.querySelector("h4").textContent = t.name;
+    c.querySelector(".fm").textContent = t.fam;
+    c.querySelector(".d").textContent = t.d;
+    const io = c.querySelectorAll(".io i"); io[0].textContent = t.io[0]; io[1].textContent = t.io[1];
+    const im = c.querySelector("img"); im.src = "img/" + t.img + ".webp"; im.alt = "Paper figure " + t.fig + ": " + t.name + " example";
+    c.querySelector("figcaption").textContent = "Fig. " + t.fig + " · YouTube " + t.yt;
+    grid.appendChild(c);
+  });
+  box.appendChild(grid);
+}
 function playRes(){
+  buildTasks();
   ++run; $("charts").innerHTML = ""; $("steps").classList.add("open");
   CHARTS.forEach(c => {
     const el = document.createElement("section"); el.className = "chart";
@@ -582,26 +693,31 @@ let pStage = 0, pBusy = false, pPaused = false, pAuto = false;
 function pipeSVG(){
   const o = [];
   const ar = (cls, d) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"/>';
-  const tok = (cls, kind, x, y, t, w) => { w = w || 28; return '<g class="pv pop2 ' + cls + '"><rect class="' + kind + '" x="' + (x - w/2) + '" y="' + (y - 13) + '" width="' + w + '" height="26" rx="4"/>' + (t ? '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + t + '</text>' : "") + '</g>'; };
+  // A local token L with an event superscript and a step subscript draws them stacked, so the label sits centred in its square.
+  const DIG = { "¹": 1, "²": 2, "³": 3, "⁴": 4, "₀": 0, "₁": 1, "₂": 2, "₃": 3, "₄": 4 };
+  const lab = t => { const m = t.match(/^L([¹²³⁴])([₀₁₂₃₄])$/); return m ? 'L<tspan class="sx" dy="-4.5">' + DIG[m[1]] + '</tspan><tspan class="sx sb" dy="8.5">' + DIG[m[2]] + '</tspan>' : t; };
+  const tok = (cls, kind, x, y, t, w) => { w = w || 28; return '<g class="pv pop2 ' + cls + '"><rect class="' + kind + '" x="' + (x - w/2) + '" y="' + (y - 13) + '" width="' + w + '" height="26" rx="4"/>' + (t ? '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + lab(t) + '</text>' : "") + '</g>'; };
+  // Every module and arrow sits in a hidden group that the walkthrough reveals when it reaches it.
+  const W = (n, html) => '<g class="pv w-' + n + '">' + html + '</g>';
   o.push('<svg viewBox="0 0 1000 560" role="img" aria-label="Animated diagram of the PadCaptioner pipeline"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--arrow)"/></marker></defs>');
   // LLM
-  o.push('<rect class="box llm" x="40" y="318" width="920" height="72" rx="14"/><text class="lbl" x="64" y="359" style="font-weight:600">LLM</text>');
-  o.push('<path d="M545,306 V402" style="stroke:var(--arrow);stroke-dasharray:6 4;stroke-width:1.5"/><text class="lbl pv plan" x="420" y="359" text-anchor="middle">Latent planning</text><text class="lbl pv pd" x="750" y="359" text-anchor="middle">Parallel decoding</text>');
+  o.push(W("llm", '<rect class="box llm" x="40" y="318" width="920" height="72" rx="14"/><text class="lbl" x="64" y="359" style="font-weight:600">LLM</text>'));
+  o.push(W("div", '<path d="M545,306 V402" style="stroke:var(--arrow);stroke-dasharray:6 4;stroke-width:1.5"/>') + '<text class="lbl pv plan" x="420" y="359" text-anchor="middle">Serial latent planning</text><text class="lbl pv pd" x="750" y="359" text-anchor="middle">Parallel decoding</text>');
   // prefix
   const seq = "vvavavva";
   [...seq].forEach((k, i) => o.push(tok("in", k === "v" ? "tv" : "ta", 62 + i * 26, 440, "", 20)));
   o.push(tok("in", "tq", 292, 440, "", 20) + tok("in", "tq", 318, 440, "", 20));
   o.push('<text class="pv in" x="153" y="478" text-anchor="middle">interleaved <tspan style="fill:var(--vid)">video</tspan>–<tspan style="fill:var(--aud)">audio</tspan> tokens</text><text class="pv in" x="305" y="478" text-anchor="middle">instruction</text><text class="pv in" x="190" y="500" text-anchor="middle">prefix P</text>');
-  o.push(ar("a-in", "M153,424 V394") + ar("a-in", "M305,424 V394"));
+  o.push(W("ain", ar("a-in", "M153,424 V394") + ar("a-in", "M305,424 V394")));
   // planning tokens: generated above, fed back below
   for (let i = 0; i < 3; i++) {
     const x = 400 + i * 40;
-    o.push(ar("a-g g" + i, "M" + x + ",316 V296") + tok("gout g" + i, "tg", x, 280, "G" + SUP[i]));
-    o.push(tok("gin g" + i, "tg", x, 440, "G" + SUP[i]) + ar("a-gin g" + i, "M" + x + ",424 V394"));
+    o.push(W("ag" + i, ar("a-g g" + i, "M" + x + ",316 V296")) + tok("gout g" + i, "tg", x, 280, "G" + SUP[i]));
+    o.push(tok("gin g" + i, "tg", x, 440, "G" + SUP[i]) + W("agin" + i, ar("a-gin g" + i, "M" + x + ",424 V394")));
   }
-  o.push(ar("a-s", "M520,316 V296") + tok("sout", "ts", 520, 280, "S"));
+  o.push(W("as", ar("a-s", "M520,316 V296")) + tok("sout", "ts", 520, 280, "S"));
   // grounding + aggregation zone
-  o.push('<rect class="zone" x="40" y="34" width="480" height="196" rx="14"/><text class="zt" x="56" y="56">Grounding and adaptive aggregation</text>' + ar("a-agg", "M440,264 V234"));
+  o.push(W("gzone", '<rect class="zone" x="40" y="34" width="480" height="196" rx="14"/><text class="zt" x="56" y="56">Grounding and adaptive aggregation</text>') + W("aagg", ar("a-agg", "M440,264 V234")));
   o.push('<path class="pv tline" d="M64,196 H496" style="stroke:var(--arrow);stroke-width:1.5"/><text class="pv tline" x="496" y="216" text-anchor="end">video timeline</text>');
   const SEGS = [[70, 190], [200, 350], [360, 490]];
   SEGS.forEach((s, i) => {
@@ -611,7 +727,7 @@ function pipeSVG(){
     [-36, -12, 12, 36].forEach((dx, n) => {
       const kind = (n + i) % 2 ? "ta" : "tv", wgt = [[1, .3, .55, .35], [.3, 1, .5, .3], [.5, .25, .35, 1]][i][n];
       o.push(tok("agt g" + i, kind, cx + dx, 158, "", 18));
-      o.push('<path class="ar a-w g' + i + '" d="M' + (cx + dx) + ',143 L' + (cx + dx * 0.25) + ',106" marker-end="url(#ah)" style="stroke-width:' + (1 + wgt * 2.2).toFixed(1) + ';opacity:' + (0.25 + wgt * 0.75).toFixed(2) + '"/>');
+      o.push(W("aw" + i, '<path class="ar a-w g' + i + '" d="M' + (cx + dx) + ',143 L' + (cx + dx * 0.25) + ',106" marker-end="url(#ah)" style="stroke-width:' + (1 + wgt * 2.2).toFixed(1) + ';opacity:' + (0.25 + wgt * 0.75).toFixed(2) + '"/>'));
     });
   });
   // parallel decoding: three steps, K = 3 tokens in and out at each
@@ -622,70 +738,72 @@ function pipeSVG(){
       o.push(tok("pin" + j, j ? "tl2" : "tg", cx - 32 + i * 32, 440, j ? "L" + SUP[i] + SUB[j - 1] : "G" + SUP[i]));
       o.push(tok("pout" + j, "tl2", cx - 32 + i * 32, 280, "L" + SUP[i] + SUB[j]));
     }
-    o.push(ar("a-pin" + j, "M" + cx + ",421 V394") + ar("a-pout" + j, "M" + cx + ",316 V301"));
+    o.push(W("apin" + j, ar("a-pin" + j, "M" + cx + ",421 V394")) + W("apout" + j, ar("a-pout" + j, "M" + cx + ",316 V301")));
   }
   o.push('<text class="pv pin0" x="640" y="478" text-anchor="middle">anchors</text><text class="pv pin1" x="760" y="478" text-anchor="middle">step 1 output</text><text class="pv pin2" x="880" y="478" text-anchor="middle">step 2 output</text>');
   // subchains
-  o.push('<rect class="zone" x="560" y="34" width="400" height="196" rx="14"/><text class="zt" x="576" y="56">K event subchains</text>');
+  o.push(W("szone", '<rect class="zone" x="560" y="34" width="400" height="196" rx="14"/><text class="zt" x="576" y="56">K event subchains</text>'));
   const ENDS = [4, 2, 3];
   for (let i = 0; i < 3; i++) {
     const y = 92 + i * 46;
     o.push(tok("ch c0", "tg", 596, y, "G" + SUP[i]));
     for (let j = 0; j < 4; j++) {
       const x = 656 + j * 60;
-      if (j < ENDS[i]) o.push(ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 17)) + tok("ch c" + (j + 1), "tl2", x, y, "L" + SUP[i] + SUB[j]));
-      else if (j === ENDS[i]) o.push(ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 22)) + tok("ch c" + (j + 1), "te", x, y, "EOS", 38));
+      if (j < ENDS[i]) o.push(W("ach" + (j + 1), ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 17))) + tok("ch c" + (j + 1), "tl2", x, y, "L" + SUP[i] + SUB[j]));
+      else if (j === ENDS[i]) o.push(W("ach" + (j + 1), ar("a-ch c" + (j + 1), "M" + (x - 44) + "," + y + " H" + (x - 22))) + tok("ch c" + (j + 1), "te", x, y, "EOS", 38));
     }
-    if (ENDS[i] === 4) o.push(ar("a-ch c5", "M" + (656 + 196) + "," + y + " H" + (656 + 218)) + tok("ch c5", "te", 656 + 240, y, "EOS", 38));
+    if (ENDS[i] === 4) o.push(W("ach5", ar("a-ch c5", "M" + (656 + 196) + "," + y + " H" + (656 + 218))) + tok("ch c5", "te", 656 + 240, y, "EOS", 38));
   }
   o.push('</svg>');
   return o.join("");
 }
+const show = (...n) => n.forEach(k => pon(".w-" + k));
 const P_STAGES = [
   async x => {
     if (!x.fast) detail("video + audio + instruction");
     pon(".in"); await x.sl(1000);
+    show("llm", "ain"); await x.sl(300);
     if (!x.fast) pcls(".llm", "hot");
     await x.live(".a-in", 1600); pcls(".llm", "hot", false);
   },
   async x => {
-    pon(".plan");
+    show("div"); pon(".plan");
     for (let i = 0; i < 3; i++) {
       if (!x.fast) detail("generate G" + SUP[i]);
-      await x.live(".a-g.g" + i, 700); pon(".gout.g" + i); await x.sl(500);
-      pon(".gin.g" + i); await x.live(".a-gin.g" + i, 700);
+      show("ag" + i); await x.live(".a-g.g" + i, 700); pon(".gout.g" + i); await x.sl(500);
+      pon(".gin.g" + i); show("agin" + i); await x.live(".a-gin.g" + i, 700);
     }
     if (!x.fast) detail("switch token S ends planning");
-    await x.live(".a-s", 700); pon(".sout"); await x.sl(900);
+    show("as"); await x.live(".a-s", 700); pon(".sout"); await x.sl(900);
   },
   async x => {
     if (!x.fast) detail("match each G token to a time span");
-    await x.live(".a-agg", 900); pon(".tline");
+    show("aagg", "gzone"); await x.live(".a-agg", 900); pon(".tline");
     for (let i = 0; i < 3; i++) { pon(".gz.g" + i); await x.sl(350); pon(".gseg.g" + i); await x.sl(550); }
     if (!x.fast) detail("pool the span's audio-visual tokens, weighted by attention");
-    for (let i = 0; i < 3; i++) { pon(".agt.g" + i); await x.live(".a-w.g" + i, 1100); }
+    for (let i = 0; i < 3; i++) { pon(".agt.g" + i); show("aw" + i); await x.live(".a-w.g" + i, 1100); }
     await x.sl(600);
   },
   async x => {
     pon(".pd");
     if (!x.fast) detail("each G token anchors one subchain");
-    pon(".ch.c0"); await x.sl(1200);
+    show("szone"); pon(".ch.c0"); await x.sl(1200);
     if (!x.fast) detail("all anchors enter together");
-    pon(".pin0"); await x.live(".a-pin0", 1100);
+    pon(".pin0"); show("apin0"); await x.live(".a-pin0", 1100);
     if (!x.fast) { detail("first token of every caption, one pass"); pcls(".llm", "hot"); }
-    await x.live(".a-pout0", 900); pon(".pout0"); pcls(".llm", "hot", false);
-    await x.live(".a-ch.c1", 700); pon(".ch.c1"); await x.sl(700);
+    show("apout0"); await x.live(".a-pout0", 900); pon(".pout0"); pcls(".llm", "hot", false);
+    show("ach1"); await x.live(".a-ch.c1", 700); pon(".ch.c1"); await x.sl(700);
   },
   async x => {
     for (let j = 1; j < 3; j++) {
       if (!x.fast) detail("step " + (j + 1) + ": feed back K tokens, get K more");
-      await x.live(".a-fb" + j, 900); pon(".pin" + j);
-      await x.live(".a-pin" + j, 800); await x.live(".a-pout" + j, 800); pon(".pout" + j);
-      await x.live(".a-ch.c" + (j + 1), 600); pon(".ch.c" + (j + 1)); await x.sl(500);
+      pon(".pin" + j); await x.sl(400);
+      show("apin" + j); await x.live(".a-pin" + j, 800); show("apout" + j); await x.live(".a-pout" + j, 800); pon(".pout" + j);
+      show("ach" + (j + 1)); await x.live(".a-ch.c" + (j + 1), 600); pon(".ch.c" + (j + 1)); await x.sl(500);
     }
     if (!x.fast) detail("branches stop independently at EOS");
-    await x.live(".a-ch.c4", 700); pon(".ch.c4"); await x.sl(700);
-    await x.live(".a-ch.c5", 700); pon(".ch.c5"); await x.sl(500);
+    show("ach4"); await x.live(".a-ch.c4", 700); pon(".ch.c4"); await x.sl(700);
+    show("ach5"); await x.live(".a-ch.c5", 700); pon(".ch.c5"); await x.sl(500);
     detail("K grounded captions, decoded in parallel");
   }
 ];
@@ -696,16 +814,26 @@ function playerUI(){
   $("pnext").classList.toggle("pulse", !pBusy && !pAuto);
   $("pcount").textContent = "Stage " + (pStage + 1) + " of " + P_STAGES.length;
 }
+function pipeReset(){
+  const b = $("pipe"); b.classList.add("instant");
+  if (!b.querySelector("svg")) {
+    b.innerHTML = pipeSVG();
+    // Pull each subscript back under its superscript; both digits then share one column.
+    b.querySelectorAll(".sb").forEach(t => t.setAttribute("dx", -t.previousElementSibling.getComputedTextLength()));
+  }
+  b.querySelectorAll(".on,.hot,.live,.seen").forEach(e => e.classList.remove("on", "hot", "live", "seen"));
+  return b;
+}
+const pipeSettle = b => { pq(".pop2.on").forEach(e => e.classList.add("seen")); void b.offsetWidth; b.classList.remove("instant"); };
 async function runFrom(k){
   const my = ++run; pPaused = false;
-  const boxEl = $("pipe"); boxEl.innerHTML = pipeSVG();
+  const boxEl = pipeReset();
   const wait = async ms => { await sleep(ms, my); while (pPaused) await sleep(120, my); };
   const fast = { fast: true, sl: async () => { if (my !== run) throw new Cancel(); }, live: async () => {} };
   const slow = { fast: false, sl: wait, live: async (sel, ms) => { pcls(sel, "live"); try { await wait(ms); } finally { pcls(sel, "live", false); } } };
   try {
-    boxEl.classList.add("instant");
     for (let j = 0; j < k; j++) await P_STAGES[j](fast);
-    void boxEl.offsetWidth; boxEl.classList.remove("instant");
+    pipeSettle(boxEl);
     for (let j = k; j < P_STAGES.length; j++) {
       pStage = j; pBusy = true; setStep(j, ""); playerUI();
       await wait(350);
@@ -717,9 +845,10 @@ async function runFrom(k){
   } catch (e) { if (!(e instanceof Cancel)) throw e; }
 }
 async function pipeFinal(){
-  ++run; $("pipe").innerHTML = pipeSVG();
+  ++run; const b = pipeReset();
   const fast = { fast: true, sl: async () => {}, live: async () => {} };
   for (const st of P_STAGES) await st(fast);
+  pipeSettle(b);
   pStage = P_STAGES.length - 1; pBusy = false; setStep(pStage, ""); playerUI();
 }
 $("pprev").addEventListener("click", () => runFrom(Math.max(0, pStage - 1)));

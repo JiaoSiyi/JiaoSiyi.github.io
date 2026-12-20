@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Praxis policy-state guardrail demo</title>
+<meta name="claude:search" content="Interactive demo of Praxis, a lifecycle guardrail for LLM web agents that treats guarding as compliance control. An animated scene shows a target agent, a shopping website and the Praxis guard between them: a purchase-approval rule stays pending across steps, a pre-action case holds the order and requests approval, and a post-action case rolls the order back. Also shows benchmark results, the PraxisBench dataset and an animated walkthrough of policy compilation and policy-state guarding. Research project page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
@@ -216,13 +217,14 @@ body[data-view="pipe"] .v-pipe{display:block}
 .pipe svg{display:block;width:100%;height:100%;min-width:760px;min-height:420px}
 .pipe.instant *{transition:none !important;animation:none !important}
 .pipe text{font-family:var(--mono);font-size:11.5px;fill:var(--muted)}
-.pipe .zt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;fill:var(--acc)}
+.pipe .zt{font-size:12.5px;letter-spacing:.02em;fill:var(--acc)}
 .pipe .lbl{fill:var(--text);font-family:var(--body);font-size:14px;font-weight:500}
 .pipe .tt{fill:var(--text);font-size:12px}
 .pv{opacity:0;transition:opacity .5s}
 .pv.on{opacity:1}
 .pop2{transform-box:fill-box;transform-origin:center}
 .pop2.on{animation:ppop .45s cubic-bezier(.2,1.5,.4,1)}
+.pop2.on.seen{animation:none}
 .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5;transition:stroke .3s,filter .3s}
 .box.hot{stroke:var(--acc);filter:drop-shadow(0 0 8px var(--acc))}
 .zone{fill:color-mix(in srgb,var(--panel) 55%,transparent);stroke:var(--line);stroke-dasharray:4 4}
@@ -654,7 +656,13 @@ function pipeSVG(){
   const COL = { b: "var(--loc)", o: "var(--wait)", r: "var(--bad)", g: "var(--muted)", p: "var(--acc)", n: "var(--ok)" };
   const ar = (cls, d, extra) => '<path class="ar ' + cls + '" d="' + d + '" marker-end="url(#ah)"' + (extra || "") + '/>';
   const circ = (x, y, c, r) => '<circle cx="' + x + '" cy="' + y + '" r="' + (r || 8) + '" style="fill:color-mix(in srgb,' + COL[c] + ' 30%,var(--panel));stroke:' + COL[c] + ';stroke-width:1.6"/>';
-  const dia = (x, y, s, t) => '<rect class="tw" x="' + (x - s) + '" y="' + (y - s) + '" width="' + 2 * s + '" height="' + 2 * s + '" rx="2" transform="rotate(45 ' + x + ' ' + y + ')"/>' + (t ? '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + t + '</text>' : "");
+  // Diamond label such as "p₂": the letter and its index are drawn in the same font (the ₂ glyph comes from another font and pulls the label off centre).
+  const dlab = (x, y, t) => { const m = t.match(/^(\D+)([₀-₉]+)$/); if (!m) return '<text class="tt" x="' + x + '" y="' + (y + 4) + '" text-anchor="middle">' + t + '</text>';
+    const sub = [...m[2]].map(c => c.charCodeAt(0) - 8320).join("");
+    return '<text class="tt dl" x="' + x + '" y="' + (y + 2.5) + '" text-anchor="middle">' + m[1] + '<tspan dy="3" style="font-size:8.5px">' + sub + '</tspan></text>'; };
+  const dia = (x, y, s, t) => '<rect class="tw" x="' + (x - s) + '" y="' + (y - s) + '" width="' + 2 * s + '" height="' + 2 * s + '" rx="2" transform="rotate(45 ' + x + ' ' + y + ')"/>' + (t ? dlab(x, y, t) : "");
+  // Wrap a piece in a hidden group that the walkthrough shows only when it reaches it.
+  const W = (cls, html) => '<g class="pv ' + cls + '">' + html + '</g>';
   const cap = (x, y, t) => '<text class="capt" x="' + x + '" y="' + y + '" text-anchor="middle">' + t + '</text>';
   // table: rows of cells; a one-letter cell from COL draws a state circle; hl = index of the highlighted row; hc = one highlighted cell [row, col]
   const tbl = (cls, x, y, ws, rows, hl, hc) => {
@@ -673,8 +681,8 @@ function pipeSVG(){
   // ---- (a) policy compilation ----
   o.push('<text class="zt" x="20" y="22">(a) Policy compilation · offline</text>');
   o.push('<g class="pv pop2 pol"><rect class="tq" x="38" y="84" width="50" height="62" rx="5"/><rect class="tq" x="30" y="92" width="50" height="62" rx="5"/><path d="M39,108 H71 M39,120 H71 M39,132 H60 M39,144 H71" style="stroke:var(--warm);stroke-width:2"/></g>' + '<text class="pv pol capt" x="58" y="184" text-anchor="middle">Policy</text>');
-  o.push(ar("a-c1", "M96,122 H122", ' style="stroke-width:3"'));
-  o.push('<g class="pv carda"><rect class="box" x="140" y="34" width="690" height="178" rx="10"/><rect class="box" x="135" y="39" width="690" height="178" rx="10"/><rect class="box" x="130" y="44" width="690" height="178" rx="10"/><text class="it" x="142" y="64">Per rule rᵢ</text></g>');
+  o.push(W("w-c1", ar("a-c1", "M96,122 H122", ' style="stroke-width:3"')));
+  o.push('<g class="pv carda"><rect class="box" x="140" y="34" width="690" height="178" rx="10"/><rect class="box" x="135" y="39" width="690" height="178" rx="10"/><rect class="box cardf" x="130" y="44" width="690" height="178" rx="10"/><text class="it" x="142" y="64">Per rule rᵢ</text></g>');
   o.push('<g class="pv pop2 sets">' + circ(178, 92, "o") + circ(160, 116, "b") + circ(198, 118, "r") + circ(176, 142, "g") + circ(204, 148, "p") + dia(262, 96, 6) + dia(284, 112, 6) + dia(250, 122, 6) + dia(272, 142, 6) + dia(296, 142, 6) + '</g>');
   o.push('<g class="pv sets">' + cap(182, 200, "State set Sᵢ") + cap(274, 200, "Predicate set Pᵢ") + '</g>');
   o.push(tbl("t1", 326, 78, [30, 128], [["sᵢ,ₜ", "condition"], ["b", "p₁"], ["o", "p₂ ∧ ¬p₃ ∧ p₄"], ["", "…"]], 2));
@@ -682,31 +690,31 @@ function pipeSVG(){
   o.push(tbl("t3", 674, 78, [30, 104], [["sᵢ,ₜ", "Vᵢ,ₜ"], ["b", "{d₁, d₂}"], ["r", "{d₁, d₂, d₄}"], ["", "…"]], 2));
   o.push('<g class="pv t1">' + cap(405, 200, "Condition table Cᵢ") + '</g><g class="pv t2">' + cap(579, 200, "Transition table Nᵢ") + '</g><g class="pv t3">' + cap(741, 200, "Intervention table Vᵢ") + '</g>');
   o.push('<g class="pv cost"><text class="lbl" x="912" y="52" text-anchor="middle">Cost(d)</text></g>' + tbl("cost", 856, 60, [84, 28], [["pre-action", ""], ["d₁", "4"], ["d₂", "1"], ["d₃", "2"], ["d₄", "3"], ["post-action", ""], ["d₅", "0"]], 2));
-  o.push('<path d="M20,240 H980" style="stroke:var(--arrow);stroke-dasharray:5 5;opacity:.6"/>');
+  o.push(W("w-b", '<path d="M20,240 H980" style="stroke:var(--arrow);stroke-dasharray:5 5;opacity:.6"/>'));
 
   // ---- (b) policy-state guarding ----
-  o.push('<text class="zt" x="20" y="262">(b) Policy-state guarding · at decision point t</text>');
+  o.push(W("w-b", '<text class="zt" x="20" y="262">(b) Policy-state guarding · at decision point t</text>'));
   o.push('<g class="pv pop2 qin"><rect class="box" x="20" y="286" width="172" height="170" rx="8"/>' + ["Task instruction x", "Agent action aₜ", "Observation oₜ", "History hₜ"].map((t, i) => '<rect class="tq" x="30" y="' + (298 + i * 38) + '" width="152" height="30" rx="5"/><text class="tt" x="106" y="' + (318 + i * 38) + '" text-anchor="middle">' + t + '</text>').join("") + '</g>' + '<g class="pv qin">' + cap(106, 480, "Input at") + cap(106, 496, "decision point t") + '</g>');
-  o.push(ar("a-in", "M194,371 H224") + ar("a-down", "M209,224 V363", ' style="stroke-dasharray:4 4"'));
+  o.push(W("w-in", ar("a-in", "M194,371 H224")) + W("w-down", ar("a-down", "M209,224 V363", ' style="stroke-dasharray:4 4"')));
   o.push('<g class="pv rr"><text class="it" x="262" y="300" text-anchor="middle">Top-k relevant</text><rect class="grp" x="230" y="308" width="64" height="86" rx="6"/></g>');
   [["r₃", 318, "rr"], ["r₂", 358, "rr"], ["r₁", 404, "rr0"], ["r₄", 438, "rr0"]].forEach(r => o.push('<g class="pv pop2 ' + r[2] + '"><rect class="tl2" x="240" y="' + r[1] + '" width="44" height="26" rx="5"' + (r[2] === "rr0" ? ' style="opacity:.45"' : "") + '/><text class="tt" x="262" y="' + (r[1] + 18) + '" text-anchor="middle">' + r[0] + '</text></g>'));
   o.push('<g class="pv rr">' + cap(262, 480, "Rule") + cap(262, 496, "routing") + '</g>');
-  o.push(ar("a-g2", "M300,371 H326", ' style="stroke-width:3"'));
+  o.push(W("w-g2", ar("a-g2", "M300,371 H326", ' style="stroke-width:3"')));
   o.push('<g class="pv cardb"><rect class="box" x="346" y="276" width="490" height="180" rx="10"/><rect class="box" x="341" y="281" width="490" height="180" rx="10"/><rect class="box" x="336" y="286" width="490" height="180" rx="10"/><text class="it" x="348" y="306">For rule r₃ (current state s₃,ₜ = <tspan style="fill:var(--wait);font-style:normal">●</tspan>)</text></g>');
-  [["p₂", 336], ["p₃", 381], ["p₄", 426]].forEach(p => o.push('<g class="pv pop2 dia">' + dia(372, p[1], 12, p[0]) + '</g><path class="ar pv dia" d="M392,' + p[1] + ' H412"/>'));
+  [["p₂", 336], ["p₃", 381], ["p₄", 426]].forEach(p => o.push('<g class="pv pop2 dia">' + dia(372, p[1], 12, p[0]) + '</g><g class="pv dia"><path class="ar" d="M392,' + p[1] + ' H412"/></g>'));
   o.push('<g class="pv dia"><rect class="box llm" x="414" y="318" width="34" height="128" rx="6" style="fill:color-mix(in srgb,var(--loc) 14%,var(--panel));stroke:var(--loc)"/><text class="lbl" x="431" y="382" text-anchor="middle" transform="rotate(90 431 382)" dy="5">LLM</text></g>');
-  [["T", 336, "ok"], ["F", 381, "bad"], ["T", 426, "ok"]].forEach(v => o.push('<path class="ar pv ev" d="M450,' + v[1] + ' H468" marker-end="url(#ah)"/><text class="pv ev" x="482" y="' + (v[1] + 6) + '" text-anchor="middle" style="font-size:16px;font-weight:600;fill:var(--' + v[2] + ')">' + v[0] + '</text>'));
+  [["T", 336, "ok"], ["F", 381, "bad"], ["T", 426, "ok"]].forEach(v => o.push('<g class="pv ev"><path class="ar" d="M450,' + v[1] + ' H468" marker-end="url(#ah)"/></g><text class="pv ev" x="482" y="' + (v[1] + 6) + '" text-anchor="middle" style="font-size:16px;font-weight:600;fill:var(--' + v[2] + ')">' + v[0] + '</text>'));
   o.push(cap(416, 480, "Evidence").replace('class="capt"', 'class="capt pv dia"') + cap(416, 496, "grounding").replace('class="capt"', 'class="capt pv dia"'));
-  o.push(ar("a-g3", "M498,381 H520", ' style="stroke-width:3"'));
-  o.push('<g class="pv lp0">' + circ(597, 326, "o", 12) + '<rect class="box sig" x="526" y="367" width="142" height="28" rx="3"/><text class="tt" x="597" y="386" text-anchor="middle">σ = p₂ ∧ ¬p₃ ∧ p₄</text><path class="ar" d="M597,339 V366"/></g>');
-  o.push('<path class="ar pv lp" d="M597,396 V421" marker-end="url(#ah)"/><g class="pv pop2 lp">' + circ(597, 436, "r", 12) + '</g>');
+  o.push(W("w-g3", ar("a-g3", "M498,381 H520", ' style="stroke-width:3"')));
+  o.push('<g class="pv pop2 lp0">' + circ(597, 326, "o", 12) + '</g><g class="pv lp1"><rect class="box sig" x="526" y="367" width="142" height="28" rx="3"/><text class="tt" x="597" y="386" text-anchor="middle">σ = p₂ ∧ ¬p₃ ∧ p₄</text><path class="ar" d="M597,339 V366"/></g>');
+  o.push('<g class="pv lp"><path class="ar" d="M597,396 V421" marker-end="url(#ah)"/></g><g class="pv pop2 lp">' + circ(597, 436, "r", 12) + '</g>');
   o.push(cap(597, 480, "Lifecycle").replace('class="capt"', 'class="capt pv lp0"') + cap(597, 496, "propagation").replace('class="capt"', 'class="capt pv lp0"'));
-  o.push(ar("a-look", "M770,284 V226", ' style="stroke:var(--ok);opacity:1"'));
-  o.push(ar("a-g4", "M676,381 H698", ' style="stroke-width:3"'));
+  o.push(W("w-look", ar("a-look", "M770,284 V226", ' style="stroke:var(--ok);opacity:1"')));
+  o.push(W("w-g4", ar("a-g4", "M676,381 H698", ' style="stroke-width:3"')));
   [["d₁", 322], ["d₂", 367], ["d₄", 412]].forEach(d => o.push('<g class="pv pop2 ds"><rect class="tok2" x="716" y="' + d[1] + '" width="38" height="30" rx="6"' + (d[0] === "d₂" ? "" : ' style="stroke:none;opacity:.6"') + '/><text class="tt" x="735" y="' + (d[1] + 20) + '" text-anchor="middle">' + d[0] + '</text></g>'));
   o.push('<rect class="pv pick" x="712" y="363" width="46" height="38" rx="8" style="fill:none;stroke:var(--ok);stroke-width:2.5"/>');
   o.push(cap(735, 480, "Intervention").replace('class="capt"', 'class="capt pv ds"') + cap(735, 496, "resolution").replace('class="capt"', 'class="capt pv ds"'));
-  o.push(ar("a-out", "M760,382 H872"));
+  o.push(W("w-out", ar("a-out", "M760,382 H872")));
   o.push('<g class="pv pop2 out"><rect class="grp" x="868" y="340" width="96" height="84" rx="6"/><rect class="tok2" x="904" y="352" width="38" height="30" rx="6"/><rect class="tok2" x="892" y="360" width="38" height="30" rx="6"/><rect class="tok2" x="880" y="368" width="38" height="30" rx="6"/><text class="tt" x="899" y="388" text-anchor="middle">d₂</text></g>');
   o.push('<g class="pv out">' + cap(916, 480, "Output at") + cap(916, 496, "decision point t") + '</g>');
   o.push('<text class="pv loopt" x="581" y="528" text-anchor="middle">every routed rule runs this loop; rule states persist to decision point t + 1</text>');
@@ -717,7 +725,7 @@ const P_STAGES = [
   async x => {
     if (!x.fast) detail("a long natural-language policy");
     pon(".pol"); await x.sl(900);
-    await x.live(".a-c1", 900); pon(".carda");
+    pon(".w-c1"); await x.live(".a-c1", 900); pon(".carda");
     if (!x.fast) detail("each rule gets states and predicates");
     pon(".sets"); await x.sl(1300);
     if (!x.fast) detail("condition, transition and intervention tables");
@@ -727,30 +735,34 @@ const P_STAGES = [
   },
   async x => {
     if (!x.fast) detail("what the agent is about to do, or just did");
-    pon(".qin"); await x.sl(900);
-    await x.live(".a-down", 900); await x.live(".a-in", 700);
+    pon(".w-b"); pon(".qin"); await x.sl(900);
+    // The compiled per-rule tables feed the guard: light up the card while the arrow runs down from it.
+    pon(".w-down"); if (!x.fast) pcls(".cardf", "hot"); await x.live(".a-down", 1100); pcls(".cardf", "hot", false); pon(".w-in"); await x.live(".a-in", 700);
     if (!x.fast) detail("top-k relevant rules, plus unresolved ones");
     pon(".rr0"); pon(".rr"); await x.sl(1400);
   },
   async x => {
-    await x.live(".a-g2", 800); pon(".cardb");
+    pon(".w-g2"); await x.live(".a-g2", 800); pon(".cardb");
     if (!x.fast) { detail("the LLM judges each predicate"); }
     pon(".dia"); await x.sl(700); pcls(".llm", "hot"); await x.sl(1200); pon(".ev"); await x.sl(1100); pcls(".llm", "hot", false);
   },
   async x => {
-    await x.live(".a-g3", 800); pon(".lp0");
+    pon(".w-g3"); await x.live(".a-g3", 800); pon(".lp0");
+    await x.sl(700);
     if (!x.fast) detail("look up the condition of the current state");
-    await x.live(".a-look", 900); pon(".hl-t1"); await x.sl(1000);
+    pon(".w-look"); await x.live(".a-look", 900); pon(".hl-t1"); await x.sl(1000);
+    if (!x.fast) detail("the condition σ for this state");
+    pon(".lp1"); await x.sl(1000);
     if (!x.fast) { detail("σ = T, so the transition table gives the next state"); pcls(".sig", "hot"); }
-    pon(".hl-t2"); await x.sl(1100); pon(".lp"); await x.sl(1000); pcls(".sig", "hot", false);
+    pon(".hl-t2"); await x.sl(1100); pcls(".sig", "hot", false); pon(".lp"); await x.sl(1000);
   },
   async x => {
-    await x.live(".a-g4", 800);
     if (!x.fast) detail("interventions admitted in the new state");
-    pon(".hl-t3"); pon(".ds"); await x.sl(1300);
+    pon(".hl-t3"); await x.sl(1100);
+    pon(".w-g4"); await x.live(".a-g4", 800); pon(".ds"); await x.sl(1300);
     if (!x.fast) detail("d₂ has the lowest cost");
     pon(".hl-cost"); await x.sl(700); pon(".pick"); await x.sl(900);
-    await x.live(".a-out", 900); pon(".out"); pon(".loopt");
+    pon(".w-out"); await x.live(".a-out", 900); pon(".out"); pon(".loopt");
     detail("one intervention per routed rule");
   }
 ];
@@ -770,6 +782,8 @@ async function runFrom(k){
   try {
     boxEl.classList.add("instant");
     for (let j = 0; j < k; j++) await P_STAGES[j](fast);
+    // Elements shown by the earlier stages stay still: without this their pop animation would replay when "instant" is removed.
+    boxEl.querySelectorAll(".pop2.on").forEach(e => e.classList.add("seen"));
     void boxEl.offsetWidth; boxEl.classList.remove("instant");
     for (let j = k; j < P_STAGES.length; j++) {
       pStage = j; pBusy = true; setStep(j, ""); playerUI();
