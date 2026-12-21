@@ -92,16 +92,35 @@ h2::before{content:"";display:block;border-top:1px solid var(--rule);margin:0 0 
 .planes .ck{background:repeating-conic-gradient(#e6e8ee 0 25%,#fff 0 50%) 0 0/10px 10px}
 @keyframes drop{0%,8%{opacity:0;transform:translateY(-10px)}22%,90%{opacity:1;transform:none}100%{opacity:0}}
 
-/* DFIMat: a click on one person, then that person's matte */
+/* DFIMat: box + scribble inputs on one person, then the mask, then the alpha matte */
 .thumb.fill{padding:2px}
 .c2m{position:absolute;inset:2px;border-radius:4px;overflow:hidden;background:#000}
-.c2m img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.c2m .hl{mix-blend-mode:screen;animation:hl 7s ease-in-out infinite}
-.c2m .mat{animation:wipe 7s ease-in-out infinite}
-.c2m .ring{position:absolute;left:46.9%;top:70.7%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #fff;animation:ringh 7s ease-out infinite}
-@keyframes ringh{0%,6%{opacity:0;transform:scale(.4)}10%{opacity:1;transform:scale(.6)}24%,100%{opacity:0;transform:scale(1.7)}}
-@keyframes hl{0%,16%{opacity:0}28%,50%{opacity:1}60%,100%{opacity:0}}
-@keyframes wipe{0%,52%{clip-path:inset(0 0 100% 0)}66%,92%{clip-path:inset(0)}100%{clip-path:inset(0 0 100% 0)}}
+.c2m img,.c2m svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.c2m .hl{mix-blend-mode:screen;filter:brightness(1.7) saturate(1.3);animation:hl 10s ease-in-out infinite}
+.c2m .mat{animation:wipe 10s ease-in-out infinite}
+.c2m .ann{animation:ann 10s ease-in-out infinite}
+.c2m .bx{fill:rgba(245,195,59,.12);stroke:#f5c33b;stroke-width:9;stroke-dasharray:22 14;animation:bx 10s ease-in-out infinite}
+.c2m .sc{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1}
+.c2m .sc.w{stroke:#fff;stroke-width:26}.c2m .sc.c{stroke-width:15}
+.c2m .pos .sc{animation:sp 10s linear infinite}.c2m .neg .sc{animation:sn 10s linear infinite}
+.c2m .pos .c{stroke:#2fd47a}.c2m .neg .c{stroke:#ff4b3e}
+.c2m .steps{position:absolute;left:5px;top:5px;display:flex;gap:3px;font:600 9px/1 var(--font-mono)}
+.c2m .steps span{padding:3px 5px;border-radius:3px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}
+.c2m .steps .s1{animation:s1 10s step-end infinite}.c2m .steps .s2{animation:s2 10s step-end infinite}.c2m .steps .s3{animation:s3 10s step-end infinite}
+.c2m .cap{position:absolute;left:5px;bottom:5px;padding:3px 6px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font:9px/1.2 var(--font-mono);opacity:0}
+.c2m .c1{animation:c1 10s ease-in-out infinite}.c2m .c2{animation:c2 10s ease-in-out infinite}.c2m .c3{animation:c3 10s ease-in-out infinite}
+@keyframes bx{0%,4%{opacity:0}8%,100%{opacity:1}}
+@keyframes sp{0%,10%{stroke-dashoffset:1}20%,100%{stroke-dashoffset:0}}
+@keyframes sn{0%,22%{stroke-dashoffset:1}32%,100%{stroke-dashoffset:0}}
+@keyframes ann{0%,40%{opacity:1}46%,100%{opacity:0}}
+@keyframes hl{0%,40%{opacity:0}46%,62%{opacity:1}70%,100%{opacity:0}}
+@keyframes wipe{0%,62%{clip-path:inset(0 0 100% 0)}72%,94%{clip-path:inset(0)}100%{clip-path:inset(0 0 100% 0)}}
+@keyframes s1{0%{background:#f5c33b;color:#111}42%{background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}}
+@keyframes s2{0%{background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}42%{background:#0f8a6d;color:#fff}64%{background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}}
+@keyframes s3{0%{background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}64%{background:#fff;color:#111}97%{background:rgba(0,0,0,.55);color:rgba(255,255,255,.55)}}
+@keyframes c1{0%,3%{opacity:0}6%,38%{opacity:1}42%,100%{opacity:0}}
+@keyframes c2{0%,42%{opacity:0}45%,60%{opacity:1}64%,100%{opacity:0}}
+@keyframes c3{0%,64%{opacity:0}68%,93%{opacity:1}97%,100%{opacity:0}}
 
 /* Praxis: an agent acts on a website; Praxis guardrails line the path between them, and a gate holds risky actions */
 .px{width:100%;height:100%;display:block}
@@ -155,7 +174,7 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
   .px .t1{opacity:1}
   .c2m .hl{opacity:1}
   .c2m .mat{display:none}
-  .c2m .ring{opacity:0}
+  .c2m .c2{opacity:1}
 }
 </style>
 </head>
@@ -223,8 +242,12 @@ footer{margin-top:1.6rem;text-align:center;color:#666;font-size:.95em}
     </li>
 
     <li class="pub" id="dfimat">
-      <div class="thumb fill" role="img" aria-label="A click on one of four students highlights that student, then shows the alpha matte">
-        <div class="c2m"><img src="img/df_in.webp" alt=""><img class="hl" src="img/df_hl.webp" alt=""><span class="ring"></span><img class="mat" src="img/df_out.webp" alt=""></div>
+      <div class="thumb fill" role="img" aria-label="DFIMat in three steps on a group photo: a box with a positive and a negative scribble marks the girl in red, DFIMat finds her mask, then outputs her alpha matte">
+        <div class="c2m"><img src="img/dfg.webp" alt=""><img class="hl" src="img/dfg_h3.webp" alt="">
+          <svg class="ann" viewBox="0 0 1280 853" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect class="bx" x="909" y="418" width="358" height="431" rx="6"/><g class="pos"><polyline class="sc w" pathLength="1" points="1024,528 1043,562 1075,597 1062,631 1049,665 1075,699 1100,733"/><polyline class="sc c" pathLength="1" points="1024,528 1043,562 1075,597 1062,631 1049,665 1075,699 1100,733"/></g><g class="neg"><polyline class="sc w" pathLength="1" points="936,690 953,716 970,733 992,759 1011,784 1031,810 1049,827 1062,844"/><polyline class="sc c" pathLength="1" points="936,690 953,716 970,733 992,759 1011,784 1031,810 1049,827 1062,844"/></g></svg>
+          <img class="mat" src="img/dfg_m3.webp" alt="">
+          <div class="steps"><span class="s1">input</span><span class="s2">mask</span><span class="s3">matte</span></div>
+          <span class="cap c1">box + scribbles</span><span class="cap c2">mask: the girl in red</span><span class="cap c3">output: alpha matte</span></div>
       </div>
       <div class="body">
         <div class="title">DFIMat: Decoupled Flexible Interactive Matting in Multi-Person Scenarios</div>
